@@ -47,10 +47,11 @@
 <input class="search-field booking-search" type="search" placeholder="Search user by name or email" aria-label="Search bookings">
 </div>
 <div class="booking-segmented-filter" role="group" aria-label="Filter bookings">
-<button type="button" data-booking-filter="all" aria-pressed="true">All ({{ bookings|length }})</button>
-<button type="button" data-booking-filter="Pending" aria-pressed="false">Action Needed ({{ bookings|selectattr('status','equalto','Pending')|list|length }})</button>
-<button type="button" data-booking-filter="Confirmed" aria-pressed="false">Confirmed ({{ bookings|selectattr('status','equalto','Confirmed')|list|length }})</button>
-<button type="button" data-booking-filter="Cancelled" aria-pressed="false">Declined ({{ bookings|selectattr('status','equalto','Cancelled')|list|length }})</button>
+<button type="button" data-booking-filter="all" data-filter-label="All" aria-pressed="true">All ({{ bookings|length }})</button>
+<button type="button" data-booking-filter="Pending" data-filter-label="Action Needed" aria-pressed="false">Action Needed ({{ bookings|selectattr('status','equalto','Pending')|list|length }})</button>
+<button type="button" data-booking-filter="Confirmed" data-filter-label="Confirmed" aria-pressed="false">Confirmed ({{ bookings|selectattr('status','equalto','Confirmed')|list|length }})</button>
+<button type="button" data-booking-filter="Cancelled" data-filter-label="Cancelled" aria-pressed="false">Cancelled ({{ bookings|selectattr('status','equalto','Cancelled')|list|length }})</button>
+<button type="button" data-booking-filter="Completed" data-filter-label="Completed" aria-pressed="false">Completed ({{ bookings|selectattr('status','equalto','Completed')|list|length }})</button>
 </div>
 <div class="filter-dropdown-wrapper sort-dropdown">
 <select class="filter-select booking-sort" aria-label="Sort bookings">
@@ -62,6 +63,7 @@
 </svg>
 </div>
 </section>
+<p class="appointment-request-status" data-appointment-feedback role="status"></p>
 <div class="admin-full-table-box appointment-table-wrap">
 <table class="admin-data-table appointment-table">
 <thead>
@@ -85,14 +87,11 @@
 <td data-label="Actions" class="table-actions-cell">
 {% if item.status == 'Pending' %}
 <span class="booking-action-group">
-<button class="booking-action review-action" data-status="Confirmed">Accept</button>
-<button class="booking-action decline-action" data-status="Cancelled">Reject</button>
+<button class="booking-action review-action" data-decision="Confirmed">Accept</button>
+<button class="booking-action decline-action" data-decision="Cancelled">Reject</button>
 </span>
-{% elif item.status == 'Cancelled' %}
-<span class="booking-action-label declined-label">Cancelled</span>
-{% else %}
-<span class="booking-action-label accepted-label">Confirmed</span>
 {% endif %}
+<span data-decision-result{% if item.status == 'Pending' %} hidden{% else %} class="booking-action-label{% if item.status == 'Confirmed' %} accepted-label{% elif item.status == 'Cancelled' %} declined-label{% endif %}"{% endif %}>{{ item.status }}</span>
 </td>
 </tr>
 {% else %}

@@ -23,43 +23,122 @@
     });
   }
 
-  async function updateAppointment(button, row, status) {
-    const confirmation = status === 'Cancelled'
-      ? 'Cancel this appointment request?'
-      : 'Accept and confirm this appointment request?';
-    if (!window.confirm(confirmation)) return;
-    button.disabled = true;
+  const feedback = document.querySelector('[data-appointment-feedback]');
+  const reviewDialog = document.querySelector('#appointmentReview');
+  const reviewFeedback = document.querySelector('#reviewFeedback');
+  const reviewConfirm = document.querySelector('#reviewConfirm');
+  const inFlight = new WeakSet();
+  const needsRefresh = new WeakSet();
+
+  function reviewing(row) {
+    return reviewDialog?.open && reviewDialog.dataset.appointmentId === row.dataset.appointmentId;
+  }
+
+  function showFeedback(row, message) {
+    feedback.textContent = message;
+    if (reviewing(row)) reviewFeedback.textContent = message;
+  }
+
+  function setDecisionDisabled(row, disabled) {
+    row.querySelectorAll('[data-decision]').forEach((button) => { button.disabled = disabled; });
+    if (reviewing(row)) reviewConfirm.disabled = disabled;
+  }
+
+  function applyDecision(row, status) {
+    row.dataset.status = status;
+    const badge = row.querySelector('.status-badge');
+    badge.className = `status-badge status-${status.toLowerCase()}`;
+    badge.textContent = status;
+    row.querySelectorAll('[data-decision]').forEach((button) => button.remove());
+    const result = row.querySelector('[data-decision-result]');
+    if (result) {
+      result.textContent = status;
+      result.className = `booking-action-label${status === 'Confirmed' ? ' accepted-label' : ''}${status === 'Cancelled' ? ' declined-label' : ''}`;
+      result.hidden = false;
+    }
+    if (reviewing(row)) reviewDialog.close();
+    refreshStatusCounts();
+    renderRows();
+  }
+
+  async function updateAppointment(row, status) {
+    if (inFlight.has(row) || needsRefresh.has(row)) return;
+    const expectedStatus = row.dataset.status;
+    const action = status === 'Confirmed' ? 'confirm' : status === 'Completed' ? 'complete'
+      : expectedStatus === 'Pending' ? 'reject' : 'cancel';
+    if (!window.confirm(`Do you want to ${action} this appointment?`)) return;
+
+    inFlight.add(row);
+    setDecisionDisabled(row, true);
+    showFeedback(row, 'Saving appointment decision…');
     try {
       const response = await fetch(`/api/appointments/${row.dataset.appointmentId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status, expected_status: expectedStatus })
       });
-      if (!response.ok) throw new Error('Appointment update failed');
-      window.location.reload();
+      const result = await response.json().catch(() => null);
+      if (response.status === 409) {
+        if (result?.code === 'stale_state') {
+          needsRefresh.add(row);
+          showFeedback(row, 'This appointment has changed. Reload the list before acting again.');
+        } else if (result?.code === 'slot_conflict') {
+          showFeedback(row, 'You already confirmed another appointment at that time.');
+        } else {
+          showFeedback(row, 'This appointment cannot be changed as requested. Reload the list to check its status.');
+        }
+        return;
+      }
+      if (response.status === 403) {
+        showFeedback(row, 'You do not have permission to make this change, or your session expired.');
+        return;
+      }
+      if (response.status === 404) {
+        needsRefresh.add(row);
+        showFeedback(row, 'This appointment is no longer available. Reload the list.');
+        return;
+      }
+      if (response.status !== 200) {
+        showFeedback(row, 'Could not verify the appointment update. Reload the list to check its status.');
+        return;
+      }
+      if (!result || String(result.id) !== row.dataset.appointmentId || result.status !== status) {
+        showFeedback(row, 'Could not verify the appointment update. Reload the list to check its status.');
+        return;
+      }
+      applyDecision(row, result.status);
+      const messages = {
+        confirm: 'Appointment confirmed.',
+        reject: 'Appointment request rejected.',
+        cancel: 'Appointment cancelled.',
+        complete: 'Appointment completed.',
+      };
+      showFeedback(row, messages[action]);
     } catch {
-      button.disabled = false;
-      button.textContent = 'Try again';
+      showFeedback(row, 'The result is uncertain. Reload the appointment list to check its status before trying again.');
+    } finally {
+      inFlight.delete(row);
+      setDecisionDisabled(row, needsRefresh.has(row));
     }
   }
 
-  document.querySelectorAll('[data-appointment-id] [data-status]').forEach((button) => {
-    button.addEventListener('click', () => updateAppointment(button, button.closest('[data-appointment-id]'), button.dataset.status));
+  document.querySelectorAll('[data-appointment-id] [data-decision]').forEach((button) => {
+    button.addEventListener('click', () => updateAppointment(button.closest('[data-appointment-id]'), button.dataset.decision));
   });
 
-  const reviewDialog = document.querySelector('#appointmentReview');
   document.querySelectorAll('[data-review]').forEach((button) => {
     button.addEventListener('click', () => {
       const row = button.closest('[data-appointment-id]');
-      if (!row || !reviewDialog) return;
+      reviewDialog.dataset.appointmentId = row.dataset.appointmentId;
       document.querySelector('#reviewClient').textContent = row.dataset.client;
       document.querySelector('#reviewEmail').textContent = row.dataset.email;
       document.querySelector('#reviewSchedule').textContent = row.dataset.scheduleLabel;
       document.querySelector('#reviewSession').textContent = row.dataset.session;
       document.querySelector('#reviewStatus').textContent = row.dataset.status;
-      const confirmButton = document.querySelector('#reviewConfirm');
-      confirmButton.hidden = row.dataset.status !== 'Pending';
-      confirmButton.onclick = () => updateAppointment(confirmButton, row, 'Confirmed');
+      reviewFeedback.textContent = needsRefresh.has(row) ? 'Reload the list to check the current status.' : '';
+      reviewConfirm.hidden = row.dataset.status !== 'Pending';
+      reviewConfirm.disabled = inFlight.has(row) || needsRefresh.has(row);
+      reviewConfirm.onclick = () => updateAppointment(row, 'Confirmed');
       reviewDialog.showModal();
     });
   });
@@ -78,6 +157,25 @@
   const pagination = document.querySelector('.booking-pagination');
   const previousButton = pagination?.querySelector('.previous-page');
   const nextButton = pagination?.querySelector('.next-page');
+
+  function refreshStatusCounts() {
+    bookingFilters.forEach((button) => {
+      const status = button.dataset.bookingFilter;
+      const count = rows.filter((row) => status === 'all' || row.dataset.status === status).length;
+      button.textContent = `${button.dataset.filterLabel} (${count})`;
+    });
+    const upcomingCount = document.querySelector('[data-appointment-stat="upcoming"]');
+    if (!upcomingCount) return;
+    const now = Date.now() / 1000;
+    const upcoming = rows.filter((row) => row.dataset.status === 'Confirmed' && Number(row.dataset.schedule) >= now);
+    upcoming.sort((left, right) => Number(left.dataset.schedule) - Number(right.dataset.schedule));
+    upcomingCount.textContent = upcoming.length;
+    document.querySelector('[data-appointment-stat="pending"]').textContent =
+      rows.filter((row) => row.dataset.status === 'Pending').length;
+    document.querySelector('[data-appointment-stat="active_users"]').textContent =
+      new Set(rows.filter((row) => row.dataset.status !== 'Cancelled').map((row) => row.dataset.clientId)).size;
+    document.querySelector('[data-appointment-stat="next_session"]').textContent = upcoming[0]?.dataset.time || '—';
+  }
 
   function renderRows() {
     const query = (search?.value || '').trim().toLowerCase();

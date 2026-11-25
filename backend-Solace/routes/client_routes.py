@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 
 from database import database_status
-from appointment_times import TIME_SLOTS, display_appointment_date
+from appointment_times import TIME_SLOTS, appointment_summary
 from extensions import db
 from models.account import Appointment
 from profiles import saved_profile
@@ -65,11 +65,7 @@ def client_schedule():
     rows = db.session.scalars(select(Appointment).where(
         Appointment.client_id == account.id, Appointment.therapist_id.is_not(None),
     ).order_by(Appointment.date.desc(), Appointment.id.desc()))
-    appointments = [
-        {"therapist": row.therapist, "display_date": display_appointment_date(row.date),
-         "time": row.time, "status": row.status}
-        for row in rows
-    ]
+    appointments = [appointment_summary(row) for row in rows]
     return render_template(
         "schedule.html", role="client", active_tab="schedule",
         user=account_display(account, saved_profile(account)["name"]),

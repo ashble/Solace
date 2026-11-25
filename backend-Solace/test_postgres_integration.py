@@ -81,8 +81,10 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         return self.request_as(client, "POST", "/api/appointments",
                                {"therapist_id": therapist, "date": self.day, "time": time})
 
-    def transition(self, therapist, appointment, status):
-        return self.request_as(therapist, "PATCH", f"/api/appointments/{appointment}", {"status": status})
+    def transition(self, therapist, appointment, status, expected_status="Pending"):
+        return self.request_as(therapist, "PATCH", f"/api/appointments/{appointment}", {
+            "status": status, "expected_status": expected_status,
+        })
 
     def booked_id(self, response):
         self.assertEqual(response.status_code, 201)
@@ -190,10 +192,10 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             self.assertEqual(self.transition(therapist, loser, "Confirmed").status_code, 409)
             self.assertEqual(self.states(winner, loser), {winner: "Confirmed", loser: "Pending"})
             self.assertIs(db.session(), session)
-            self.assertEqual(self.transition(therapist, winner, "Cancelled").status_code, 200)
+            self.assertEqual(self.transition(therapist, winner, "Cancelled", "Confirmed").status_code, 200)
             self.assertEqual(self.transition(therapist, loser, "Confirmed").status_code, 200)
             self.assertIs(db.session(), session)
-            self.assertEqual(self.transition(therapist, loser, "Completed").status_code, 200)
+            self.assertEqual(self.transition(therapist, loser, "Completed", "Confirmed").status_code, 200)
         replacement = self.booked_id(self.book(first, therapist))
         self.assertEqual(self.transition(therapist, replacement, "Confirmed").status_code, 200)
         pending = self.booked_id(self.book(first, therapist, "10:00 AM"))
@@ -225,8 +227,11 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         states = self.states(a, b)
         self.assertCountEqual(states.values(), ["Confirmed", "Pending"])
         confirmed = next(key for key, state in states.items() if state == "Confirmed")
-        self.assertEqual(self.run_pair(lambda: self.transition(therapist, confirmed, "Completed"),
-                                       lambda: self.transition(therapist, confirmed, "Cancelled")), [200, 409])
+        stale = self.transition(therapist, confirmed, "Cancelled", "Pending")
+        self.assertEqual((stale.status_code, stale.json["code"]), (409, "stale_state"))
+        self.assertEqual(self.states(confirmed), {confirmed: "Confirmed"})
+        self.assertEqual(self.run_pair(lambda: self.transition(therapist, confirmed, "Completed", "Confirmed"),
+                                       lambda: self.transition(therapist, confirmed, "Cancelled", "Confirmed")), [200, 409])
         self.assertIn(self.states(confirmed)[confirmed], {"Completed", "Cancelled"})
 
     def wait_for_blocker(self, blocking_pid, contender_pid):

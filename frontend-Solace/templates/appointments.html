@@ -31,20 +31,20 @@
 </header>
 <section class="appointment-stat-grid sean-stats">
 <article class="appointment-stat-card stat-upcoming">
-<span>Upcoming · next 7 days</span>
-<strong>{{ stats.upcoming }}</strong>
+<span>Upcoming · confirmed</span>
+<strong data-appointment-stat="upcoming">{{ stats.upcoming }}</strong>
 </article>
 <article class="appointment-stat-card stat-pending">
 <span>Pending · needs review</span>
-<strong>{{ stats.pending }}</strong>
+<strong data-appointment-stat="pending">{{ stats.pending }}</strong>
 </article>
 <article class="appointment-stat-card stat-users">
 <span>Active Users · current caseload</span>
-<strong>{{ stats.active_users }}</strong>
+<strong data-appointment-stat="active_users">{{ stats.active_users }}</strong>
 </article>
 <article class="appointment-stat-card stat-next">
 <span>Next Session</span>
-<strong>{{ stats.next_session }}</strong>
+<strong data-appointment-stat="next_session">{{ stats.next_session }}</strong>
 </article>
 </section>
 <section class="booking-list-card sean-table-page">
@@ -84,6 +84,7 @@
 </svg>
 </div>
 </section>
+<p class="appointment-request-status" data-appointment-feedback role="status"></p>
 <div class="admin-full-table-box appointment-table-wrap">
 <table class="admin-data-table appointment-table">
 <thead>
@@ -97,7 +98,7 @@
 </thead>
 <tbody>
 {% for item in appointments %}
-<tr data-appointment-id="{{ item.id }}" data-status="{{ item.status }}" data-schedule="{{ item.sort_key }}" data-client="{{ item.client }}" data-email="{{ item.client_email }}" data-schedule-label="{{ item.display_date }} · {{ item.time }}" data-session="{{ item.session_type }}" data-search="{{ item.client|lower }} {{ item.client_email|lower }} {{ item.session_type|lower }}">
+<tr data-appointment-id="{{ item.id }}" data-status="{{ item.status }}" data-schedule="{{ item.sort_key }}" data-client-id="{{ item.client_id }}" data-time="{{ item.time }}" data-client="{{ item.client }}" data-email="{{ item.client_email }}" data-schedule-label="{{ item.display_date }} · {{ item.time }}" data-session="{{ item.session_type }}" data-search="{{ item.client|lower }} {{ item.client_email|lower }} {{ item.session_type|lower }}">
 <td class="serif-td font-medium" data-label="Client / Pseudonym">{{ item.client }}</td>
 <td class="serif-td" data-label="Contact">{{ item.client_email }}</td>
 <td class="serif-td" data-label="Scheduled Date &amp; Time">{{ item.display_date }} · {{ item.time }}<small class="table-subline">{{ item.session_type }}</small></td>
@@ -106,7 +107,7 @@
 </td>
 <td data-label="Actions" class="table-actions-cell">
 <button class="booking-action review-action" type="button" data-review="{{ item.id }}">Review details</button>
-{% if item.status == 'Pending' %}<button class="booking-action decline-action" type="button" data-status="Cancelled">Cancel</button>{% endif %}
+{% if item.status == 'Pending' %}<button class="booking-action decline-action" type="button" data-decision="Cancelled">Reject</button>{% endif %}
 </td>
 </tr>
 {% else %}
@@ -143,6 +144,7 @@
 <p>Status: <strong id="reviewStatus">
 </strong>
 </p>
+<p class="appointment-request-status" id="reviewFeedback" role="status"></p>
 <div class="editor-actions">
 <button class="editor-cancel" type="button" onclick="document.getElementById('appointmentReview').close()">Close</button>
 <button id="reviewConfirm" class="profile-save-btn" type="button">Confirm Appointment</button>

@@ -49,7 +49,7 @@
   {% if appointments %}
   <ul>
     {% for appointment in appointments %}
-    <li>{{ appointment.therapist }} · {{ appointment.display_date }} at {{ appointment.time }} · {{ appointment.status }}</li>
+    <li data-appointment-id="{{ appointment.id }}">{{ appointment.therapist }} · {{ appointment.display_date }} at {{ appointment.time }} · {{ appointment.status }}</li>
     {% endfor %}
   </ul>
   {% else %}

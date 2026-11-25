@@ -322,8 +322,9 @@ class AccountTests(unittest.TestCase):
         schedule = self.browser.get(f"/schedule?therapist={therapist_id}").data
         self.assertIn(f'value="{therapist_id}" selected'.encode(), schedule)
 
+        booking_date = date.today() + timedelta(days=1)
         payload = {
-            "therapist_id": therapist_id, "date": (date.today() + timedelta(days=1)).isoformat(),
+            "therapist_id": therapist_id, "date": booking_date.isoformat(),
             "time": "10:00 AM", "client": "Forged identity", "client_email": "forged@example.invalid",
         }
         headers = self.session_headers(self.browser, "/schedule")
@@ -341,6 +342,14 @@ class AccountTests(unittest.TestCase):
             self.assertEqual((appointment.client_id, appointment.therapist_id), (client_id, therapist_id))
             self.assertEqual((appointment.client, appointment.client_email), ("Booking Client", "client@example.invalid"))
 
+        self.assertEqual(created.json, {
+            "id": appointment_id, "status": "Pending", "therapist": "Assigned Therapist",
+            "display_date": f"{booking_date:%B} {booking_date.day}, {booking_date.year}",
+            "time": "10:00 AM",
+        })
+        persisted = self.browser.get("/schedule").get_data(as_text=True)
+        self.assertIn(f'{created.json["therapist"]} · {created.json["display_date"]} at 10:00 AM · Pending', persisted)
+
         self.assertIn(b"10:00 AM", self.browser.get("/schedule").data)
         self.assertNotIn("10:00 AM Â· Pending".encode(), other_client.get("/schedule").data)
         self.assertIn(b"Booking Client", therapist.get("/therapist/bookings").data)
@@ -351,21 +360,57 @@ class AccountTests(unittest.TestCase):
         api = f"/api/appointments/{appointment_id}"
         therapist_headers = self.session_headers(therapist, "/therapist/bookings")
         other_headers = self.session_headers(other_therapist, "/therapist/bookings")
-        self.assertEqual(self.browser.patch(api, headers=headers, json={"status": "Confirmed"}).status_code, 403)
-        self.assertEqual(therapist.patch(api, json={"status": "Confirmed"}).status_code, 403)
-        self.assertEqual(other_therapist.patch(api, headers=other_headers, json={"status": "Confirmed"}).status_code, 404)
-        self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Completed"}).status_code, 409)
-        self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Confirmed"}).status_code, 200)
+        self.assertEqual(self.browser.patch(api, headers=headers, json={"status": "Confirmed", "expected_status": "Pending"}).status_code, 403)
+        self.assertEqual(therapist.patch(api, json={"status": "Confirmed", "expected_status": "Pending"}).status_code, 403)
+        self.assertEqual(other_therapist.patch(api, headers=other_headers, json={"status": "Confirmed", "expected_status": "Pending"}).status_code, 404)
+        self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Completed", "expected_status": "Pending"}).status_code, 409)
+        for invalid in ({}, {"expected_status": "unknown"}, {"expected_status": ["Pending"]}):
+            response = therapist.patch(api, headers=therapist_headers, json={"status": "Confirmed", **invalid})
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Confirmed", "expected_status": "Pending"}).status_code, 200)
         self.assertIn(b"10:00 AM", therapist.get("/therapist").data)
         self.assertIn(b"Confirmed", self.browser.get("/schedule").data)
-        self.assertEqual(therapist.patch(
-            f"/api/appointments/{competing.json['id']}", headers=therapist_headers, json={"status": "Confirmed"},
-        ).status_code, 409)
-        self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Confirmed"}).status_code, 409)
-        self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Completed"}).status_code, 200)
+        stale_reject = therapist.patch(api, headers=therapist_headers, json={
+            "status": "Cancelled", "expected_status": "Pending",
+        })
+        self.assertEqual((stale_reject.status_code, stale_reject.json["code"]), (409, "stale_state"))
+        self.assertIn(b"Confirmed", self.browser.get("/schedule").data)
+
         competing_api = f"/api/appointments/{competing.json['id']}"
-        self.assertEqual(therapist.patch(competing_api, headers=therapist_headers, json={"status": "Cancelled"}).status_code, 200)
-        self.assertEqual(therapist.patch(competing_api, headers=therapist_headers, json={"status": "Confirmed"}).status_code, 409)
+        slot_conflict = therapist.patch(competing_api, headers=therapist_headers, json={
+            "status": "Confirmed", "expected_status": "Pending",
+        })
+        self.assertEqual((slot_conflict.status_code, slot_conflict.json["code"]), (409, "slot_conflict"))
+        repeated = therapist.patch(api, headers=therapist_headers, json={
+            "status": "Confirmed", "expected_status": "Pending",
+        })
+        self.assertEqual((repeated.status_code, repeated.json["code"]), (409, "stale_state"))
+        self.assertEqual(therapist.patch(api, headers=therapist_headers, json={
+            "status": "Completed", "expected_status": "Confirmed",
+        }).status_code, 200)
+        self.assertEqual(therapist.patch(competing_api, headers=therapist_headers, json={
+            "status": "Cancelled", "expected_status": "Pending",
+        }).status_code, 200)
+        stale_confirm = therapist.patch(competing_api, headers=therapist_headers, json={
+            "status": "Confirmed", "expected_status": "Pending",
+        })
+        self.assertEqual((stale_confirm.status_code, stale_confirm.json["code"]), (409, "stale_state"))
+
+        replacement = self.browser.post("/api/appointments", headers=headers, json=payload)
+        self.assertEqual(replacement.status_code, 201)
+        replacement_api = f"/api/appointments/{replacement.json['id']}"
+        for expected, status in (("Pending", "Confirmed"), ("Confirmed", "Cancelled")):
+            self.assertEqual(therapist.patch(replacement_api, headers=therapist_headers, json={
+                "status": status, "expected_status": expected,
+            }).status_code, 200)
+        with self.app.app_context():
+            self.assertEqual(db.session.get(Appointment, appointment_id).status, "Completed")
+            self.assertEqual(db.session.get(Appointment, competing.json["id"]).status, "Cancelled")
+            self.assertEqual(db.session.get(Appointment, replacement.json["id"]).status, "Cancelled")
+        bookings = therapist.get("/therapist/bookings").data
+        for status in (b"Pending", b"Confirmed", b"Cancelled", b"Completed"):
+            self.assertIn(b'data-booking-filter="' + status + b'"', bookings)
+        self.assertIn(b'data-decision-result class="booking-action-label">Completed</span>', bookings)
 
     def test_unassigned_legacy_appointments_remain_inaccessible(self):
         self.prepare_fixture()
@@ -380,7 +425,7 @@ class AccountTests(unittest.TestCase):
         self.sign_in(self.browser, "therapist@example.invalid")
         self.assertNotIn(b"Legacy Client", self.browser.get("/therapist/bookings").data)
         headers = self.session_headers(self.browser, "/therapist/bookings")
-        self.assertEqual(self.browser.patch("/api/appointments/42", headers=headers, json={"status": "Cancelled"}).status_code, 404)
+        self.assertEqual(self.browser.patch("/api/appointments/42", headers=headers, json={"status": "Cancelled", "expected_status": "Pending"}).status_code, 404)
         client = self.app.test_client()
         self.sign_in(client, "legacy@example.invalid")
         self.assertNotIn("2031".encode(), client.get("/schedule").data)
@@ -439,7 +484,7 @@ class AccountTests(unittest.TestCase):
             barrier.wait(timeout=10)
             return browser.patch(f"/api/appointments/{appointment_id}",
                                  headers={"X-CSRF-Token": "synthetic-token"},
-                                 json={"status": "Confirmed"}).status_code
+                                 json={"status": "Confirmed", "expected_status": "Pending"}).status_code
 
         with ThreadPoolExecutor(max_workers=2) as workers:
             self.assertEqual(sorted(workers.map(confirm, ids)), [200, 409])

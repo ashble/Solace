@@ -10,7 +10,7 @@ from werkzeug.security import safe_join
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from appointment_times import TIME_SLOTS
+from appointment_times import TIME_SLOTS, appointment_summary
 from auth_helpers import account_display, account_required, csrf_required, csrf_token, current_user, dashboard_url
 from config import database_config
 from database import database_at_migration_heads, database_status, unique_conflict
@@ -211,14 +211,14 @@ def create_appointment():
     db.session.add(appointment)
     try:
         db.session.flush()
-        appointment_id = appointment.id
+        result = appointment_summary(appointment)
         db.session.commit()
     except IntegrityError as error:
         db.session.rollback()
         if unique_conflict(error, "uq_appointments_pending_request"):
             return jsonify(error=conflict_message), 409
         raise
-    return jsonify(id=appointment_id, status="Pending"), 201
+    return jsonify(result), 201
 
 
 @account_required("therapist")
@@ -228,6 +228,9 @@ def update_appointment(appointment_id):
     status = payload.get("status") if isinstance(payload, dict) else None
     if status not in ("Confirmed", "Completed", "Cancelled"):
         return jsonify(error="Invalid appointment status."), 400
+    expected_status = payload.get("expected_status")
+    if expected_status not in ("Pending", "Confirmed"):
+        return jsonify(error="Expected appointment status must be Pending or Confirmed."), 400
     if not 0 < appointment_id < 2**63:
         return jsonify(error="Appointment not found."), 404
     therapist_id = current_user().id
@@ -240,6 +243,9 @@ def update_appointment(appointment_id):
     ).with_for_update())
     if appointment is None:
         return jsonify(error="Appointment not found."), 404
+    if appointment.status != expected_status:
+        return jsonify(error="This appointment has changed. Reload the list before acting again.",
+                       code="stale_state"), 409
     allowed = {"Pending": ("Confirmed", "Cancelled"), "Confirmed": ("Completed", "Cancelled")}
     if status not in allowed.get(appointment.status, ()):
         return jsonify(error="Invalid appointment status transition."), 409
@@ -249,7 +255,7 @@ def update_appointment(appointment_id):
     except IntegrityError as error:
         db.session.rollback()
         if unique_conflict(error, "uq_appointments_confirmed_slot"):
-            return jsonify(error="The therapist already confirmed an appointment at that time."), 409
+            return jsonify(error="You already confirmed another appointment at that time.", code="slot_conflict"), 409
         raise
     return jsonify(id=appointment_id, status=status)
 

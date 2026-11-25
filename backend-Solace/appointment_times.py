@@ -19,3 +19,13 @@ def appointment_sort_key(date_value, time_value):
         return parsed.timestamp()
     except (TypeError, ValueError):
         return 0
+
+
+def appointment_summary(appointment):
+    return {
+        "id": appointment.id,
+        "therapist": appointment.therapist,
+        "display_date": display_appointment_date(appointment.date),
+        "time": appointment.time,
+        "status": appointment.status,
+    }
