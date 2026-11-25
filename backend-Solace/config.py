@@ -1,9 +1,50 @@
 import os
+import secrets
 
-BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
-class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY')
-    SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL') or f"sqlite:///{os.path.join(BASE_DIR, 'solace.db')}"
-    SQLALCHEMY_TRACK_MODIFICATIONS = False
-    UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
+
+def database_config():
+    environment = os.getenv("SOLACE_ENV", "local")
+    if environment not in {"local", "development", "production"}:
+        raise RuntimeError("SOLACE_ENV must be local, development, or production.")
+    production = environment == "production" or os.getenv("SOLACE_PRODUCTION") == "1"
+    secret = os.getenv("SECRET_KEY")
+    if (production and (not secret or len(secret) < 32)) or (environment == "development" and not secret):
+        raise RuntimeError("Set a stable SECRET_KEY (at least 32 characters in production).")
+
+    raw_url = os.getenv("DATABASE_URL")
+    if not raw_url and (production or environment != "local"):
+        raise RuntimeError("DATABASE_URL is required for this Solace environment.")
+    try:
+        url = make_url(raw_url or "postgresql+psycopg://localhost/solace_local")
+        if url.drivername not in {"postgres", "postgresql", "postgresql+psycopg"} or not url.database:
+            raise ValueError
+        url = url.set(drivername="postgresql+psycopg")
+        if (production or environment != "local") and not (url.host and url.username and url.password):
+            raise ValueError
+        if url.host and url.host.endswith(".neon.tech"):
+            if url.query.get("sslmode", "require") not in {"require", "verify-ca", "verify-full"}:
+                raise ValueError
+            if "sslmode" not in url.query:
+                url = url.update_query_dict({"sslmode": "require"})
+        if "connect_timeout" not in url.query:
+            url = url.update_query_dict({"connect_timeout": "10"})
+    except (ArgumentError, ValueError, TypeError):
+        raise RuntimeError("DATABASE_URL must be a valid PostgreSQL URL with a database name.") from None
+
+    return {
+        "SQLALCHEMY_DATABASE_URI": url,
+        "SQLALCHEMY_ENGINE_OPTIONS": {
+            # Slot checks must see commits made by the previous holder of the therapist lock.
+            "isolation_level": "READ COMMITTED",
+            "pool_pre_ping": True,
+            "pool_size": 3,
+            "max_overflow": 2,
+            "pool_timeout": 10,
+            "hide_parameters": True,
+        },
+        "SECRET_KEY": secret or secrets.token_hex(32),
+        "SESSION_COOKIE_SECURE": production,
+    }

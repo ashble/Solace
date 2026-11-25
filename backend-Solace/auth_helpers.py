@@ -3,7 +3,8 @@ from functools import wraps
 
 from flask import abort, g, jsonify, redirect, request, session, url_for
 
-from database import get_db
+from extensions import db
+from models.user import User
 
 DASHBOARDS = {
     "client": "client.client_dashboard",
@@ -16,11 +17,7 @@ def current_user():
     if "account" not in g:
         g.account = None
         if "user_id" in session:
-            with get_db() as db:
-                g.account = db.execute(
-                    "SELECT id, name, email, role, status FROM users WHERE id = ?",
-                    (session["user_id"],),
-                ).fetchone()
+            g.account = db.session.get(User, session["user_id"])
             if g.account is None:
                 session.clear()
     return g.account
@@ -56,7 +53,7 @@ def account_required(*roles):
                 if api:
                     return jsonify(error="Sign in to continue."), 401
                 return redirect(url_for("auth.login"))
-            if account["status"] != "active" or (roles and account["role"] not in roles):
+            if account.status != "active" or (roles and account.role not in roles):
                 if api:
                     return jsonify(error="You do not have access to this action."), 403
                 abort(403)
@@ -67,14 +64,14 @@ def account_required(*roles):
 
 def account_display(account, name=None):
     return {
-        "name": name or account["name"],
-        "display_name": name or account["name"],
-        "role": "Administrator" if account["role"] == "admin" else account["role"].capitalize(),
+        "name": name or account.name,
+        "display_name": name or account.name,
+        "role": "Administrator" if account.role == "admin" else account.role.capitalize(),
     }
 
 
 def dashboard_url():
     account = current_user()
-    if account is not None and account["status"] == "active":
-        return url_for(DASHBOARDS[account["role"]])
+    if account is not None and account.status == "active":
+        return url_for(DASHBOARDS[account.role])
     return url_for("auth.login")

@@ -1,11 +1,18 @@
-import os
 import json
-import secrets
+import os
 from datetime import date, datetime, timedelta
 
-import click
+from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from appointment_times import TIME_SLOTS
 from auth_helpers import account_display, account_required, csrf_required, csrf_token, current_user, dashboard_url
-from database import AccountSchemaUnavailable, get_db, migrate_accounts
+from config import database_config
+from database import database_status, unique_conflict
+from extensions import db, migrate
+from models.account import AccountProfile, Appointment
+from models.user import User
+from profiles import PROFILE_DEFAULTS, saved_profile
 
 from flask import (
     Flask,
@@ -39,83 +46,27 @@ elif os.path.isdir(os.path.join(CURRENT_DIR, "static")):
 else:
     STATIC_DIR = CURRENT_DIR
 
-app = Flask(
-    __name__,
-    template_folder=TEMPLATES_DIR,
-    static_folder=STATIC_DIR,
-    static_url_path="/static",
-)
-
-production = os.environ.get("SOLACE_PRODUCTION") == "1"
-secret_key = os.environ.get("SECRET_KEY")
-if production and (not secret_key or len(secret_key) < 32):
-    raise RuntimeError("Production requires a random SECRET_KEY of at least 32 characters.")
-app.config.update(
-    SECRET_KEY=secret_key or secrets.token_hex(32),
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=production,
-    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
-    SESSION_REFRESH_EACH_REQUEST=False,
-    MAX_CONTENT_LENGTH=64 * 1024,
-    DATABASE=os.environ.get("SOLACE_DATABASE") or os.path.join(CURRENT_DIR, "solace.db"),
-)
-app.jinja_env.globals.update(csrf_token=csrf_token, current_user=current_user, dashboard_url=dashboard_url)
-
-TIME_SLOTS = ("8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "1:00 PM",
-              "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM")
-
-
-@app.cli.command("migrate-accounts")
-def migrate_accounts_command():
-    """Apply the additive account migration to the configured SQLite database."""
-    migrate_accounts()
-    click.echo("Account schema is ready.")
-
-
-@app.errorhandler(AccountSchemaUnavailable)
-def schema_unavailable(error):
-    message = "Account setup is unavailable until the database migration is applied."
+def handle_database_error(error):
+    message, status = database_status(error)
+    db.session.rollback()
     if request.path.startswith("/api/"):
-        return jsonify(error=message), 503
-    return render_template("account-unavailable.html", error=message), 503
+        return jsonify(error=message), status
+    return render_template("account-unavailable.html", error=message), status
 
 
-@app.after_request
 def prevent_account_response_caching(response):
     if "user_id" in session or request.blueprint == "auth" or request.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
 
-def display_appointment_date(value):
-    try:
-        parsed = date.fromisoformat(value)
-        return f"{parsed.strftime('%B')} {parsed.day}, {parsed.year}"
-    except (TypeError, ValueError):
-        return value
-
-
-def appointment_sort_key(date_value, time_value):
-    try:
-        parsed = datetime.strptime(f"{date_value} {time_value}", "%Y-%m-%d %I:%M %p")
-        return parsed.timestamp()
-    except (TypeError, ValueError):
-        return 0
-
-
 # ==========================================
 # 3. STATIC ASSET SERVERS
 # ==========================================
 
-@app.route("/styles.css")
-@app.route("/<path:subpath>/styles.css")
 def serve_css(subpath=None):
     return send_from_directory(os.path.join(STATIC_DIR, "css"), "styles.css")
 
-@app.route("/solace-logo-pnjee.png")
-@app.route("/static/solace-logo-pnjee.png")
-@app.route("/<path:subpath>/solace-logo-pnjee.png")
 def serve_solace_logo(subpath=None):
     for folder in [
         STATIC_DIR,
@@ -128,7 +79,6 @@ def serve_solace_logo(subpath=None):
     return send_from_directory(STATIC_DIR, "solace-logo-pnjee.png")
 
 
-@app.route("/sean-pages.js")
 def serve_sean_page_scripts():
     js_directory = os.path.join(FRONTEND_DIR, "static", "js")
     if os.path.isdir(js_directory) and os.path.isfile(os.path.join(js_directory, "sean-pages.js")):
@@ -140,62 +90,10 @@ def serve_sean_page_scripts():
 # 4. SHARED PROFILE & SETTINGS
 # ==========================================
 
-PROFILE_DEFAULTS = {
-    "client": {
-        "name": "Client pseudonym",
-        "email": "",
-        "profile_type": "Anonymous Profile",
-        "bio": "",
-        "privacy": "Anonymous to other users",
-        "timezone": "Asia/Manila",
-        "contact_preference": "Email",
-    },
-    "therapist": {
-        "name": "Therapist profile",
-        "email": "",
-        "title": "Therapist",
-        "bio": "",
-        "education": "Not provided yet",
-        "specialty": "Not provided yet",
-        "certifications": "Not provided yet",
-        "availability": "Not provided yet",
-        "license": "",
-        "session_format": "Online and in person",
-    },
-    "admin": {
-        "name": "Administrator profile",
-        "email": "",
-        "title": "System Administrator",
-        "bio": "",
-        "department": "Not configured",
-        "access_level": "Not configured",
-        "security_status": "Not configured",
-        "notification_email": True,
-        "notification_security": True,
-        "notification_reports": True,
-    },
-}
-
-
-def saved_profile(account, db=None):
-    if db is None:
-        with get_db() as connection:
-            return saved_profile(account, connection)
-    row = db.execute("SELECT data FROM account_profiles WHERE user_id = ?", (account["id"],)).fetchone()
-    data = json.loads(row["data"]) if row else {}
-    return {
-        **PROFILE_DEFAULTS[account["role"]],
-        "name": account["name"],
-        **data,
-        "email": account["email"],
-    }
-
-
-@app.route("/profile")
 @account_required()
 def profile_page():
     account = current_user()
-    role = account["role"]
+    role = account.role
     profile = saved_profile(account)
     template = {"client": "user-profile.html", "therapist": "therapist-profile.html", "admin": "admin-profile.html"}
     return render_template(
@@ -204,23 +102,21 @@ def profile_page():
     )
 
 
-@app.route("/settings")
 @account_required()
 def settings_page():
     account = current_user()
     profile = saved_profile(account)
     return render_template(
-        "index.html", role=account["role"], active_tab="settings", active_page="settings",
+        "index.html", role=account.role, active_tab="settings", active_page="settings",
         profile=profile, user=account_display(account, profile["name"]),
     )
 
 
-@app.route("/api/profile/<role>", methods=["PUT"])
 @account_required()
 @csrf_required
 def update_profile(role):
     account = current_user()
-    if role != account["role"]:
+    if role != account.role:
         return jsonify(error="You can only edit your own profile."), 403
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -237,19 +133,25 @@ def update_profile(role):
             return jsonify(error="A profile field exceeds its allowed length or format."), 400
     if "name" in payload and not payload["name"].strip():
         return jsonify(error="Display name is required."), 400
-    with get_db() as db:
-        db.execute("BEGIN IMMEDIATE")
-        profile = saved_profile(account, db)
-        profile.update(payload)
-        db.execute(
-            """INSERT INTO account_profiles (user_id, data) VALUES (?, ?)
-               ON CONFLICT(user_id) DO UPDATE SET data = excluded.data""",
-            (account["id"], json.dumps({key: profile[key] for key in editable})),
-        )
+    # Serialize edits even when the account has no profile row yet.
+    db.session.execute(select(User.id).where(User.id == account.id).with_for_update(key_share=True)).one()
+    profile = saved_profile(account)
+    profile.update(payload)
+    stored = db.session.get(AccountProfile, account.id)
+    if stored is None:
+        stored = AccountProfile(user_id=account.id)
+        db.session.add(stored)
+    stored.data = json.dumps({key: profile[key] for key in editable})
+    db.session.commit()
     return jsonify(profile)
 
 
-@app.route("/api/appointments", methods=["POST"])
+def lock_therapist(therapist_id):
+    return db.session.scalar(select(User).where(
+        User.id == therapist_id, User.role == "therapist",
+    ).with_for_update(key_share=True).execution_options(populate_existing=True))
+
+
 @account_required("client")
 @csrf_required
 def create_appointment():
@@ -271,31 +173,38 @@ def create_appointment():
     except (KeyError, TypeError, ValueError):
         return jsonify(error="Choose an available therapist, future date, and time slot."), 400
 
-    with get_db() as db:
-        db.execute("BEGIN IMMEDIATE")
-        therapist = db.execute(
-            "SELECT id, name FROM users WHERE id = ? AND role = 'therapist' AND status = 'active'",
-            (therapist_id,),
-        ).fetchone()
-        if therapist is None:
-            return jsonify(error="Therapist is unavailable."), 404
-        if db.execute(
-            """SELECT 1 FROM appointments WHERE therapist_id = ? AND date = ? AND time = ?
-               AND (status = 'Confirmed' OR (client_id = ? AND status = 'Pending'))""",
-            (therapist_id, appointment_date.isoformat(), time, account["id"]),
-        ).fetchone():
-            return jsonify(error="That appointment was already requested or the slot is booked."), 409
-        appointment = db.execute(
-            """INSERT INTO appointments (client, client_email, therapist, date, time, client_id, therapist_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (saved_profile(account, db)["name"], account["email"], therapist["name"],
-             appointment_date.isoformat(), time, account["id"], therapist_id),
-        )
-        appointment_id = appointment.lastrowid
+    # Both booking writers lock the same therapist before inspecting a slot.
+    therapist = lock_therapist(therapist_id)
+    if therapist is None or therapist.status != "active":
+        return jsonify(error="Therapist is unavailable."), 404
+    appointment_day = appointment_date.isoformat()
+    conflict = db.session.scalar(select(Appointment.id).where(
+        Appointment.therapist_id == therapist_id, Appointment.date == appointment_day,
+        Appointment.time == time,
+        or_(Appointment.status == "Confirmed",
+            and_(Appointment.client_id == account.id, Appointment.status == "Pending")),
+    ).limit(1))
+    conflict_message = "That appointment was already requested or the slot is booked."
+    if conflict is not None:
+        return jsonify(error=conflict_message), 409
+    appointment = Appointment(
+        client=saved_profile(account)["name"], client_email=account.email,
+        therapist=therapist.name, date=appointment_day, time=time,
+        client_id=account.id, therapist_id=therapist_id,
+    )
+    db.session.add(appointment)
+    try:
+        db.session.flush()
+        appointment_id = appointment.id
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        if unique_conflict(error, "uq_appointments_pending_request"):
+            return jsonify(error=conflict_message), 409
+        raise
     return jsonify(id=appointment_id, status="Pending"), 201
 
 
-@app.route("/api/appointments/<int:appointment_id>", methods=["PATCH"])
 @account_required("therapist")
 @csrf_required
 def update_appointment(appointment_id):
@@ -305,26 +214,27 @@ def update_appointment(appointment_id):
         return jsonify(error="Invalid appointment status."), 400
     if not 0 < appointment_id < 2**63:
         return jsonify(error="Appointment not found."), 404
-    therapist_id = current_user()["id"]
-    with get_db() as db:
-        db.execute("BEGIN IMMEDIATE")
-        appointment = db.execute(
-            """SELECT status, date, time FROM appointments
-               WHERE id = ? AND therapist_id = ? AND client_id IS NOT NULL""",
-            (appointment_id, therapist_id),
-        ).fetchone()
-        if appointment is None:
-            return jsonify(error="Appointment not found."), 404
-        allowed = {"Pending": ("Confirmed", "Cancelled"), "Confirmed": ("Completed", "Cancelled")}
-        if status not in allowed.get(appointment["status"], ()):
-            return jsonify(error="Invalid appointment status transition."), 409
-        if status == "Confirmed" and db.execute(
-            """SELECT 1 FROM appointments WHERE therapist_id = ? AND date = ? AND time = ?
-               AND status = 'Confirmed' AND client_id IS NOT NULL""",
-            (therapist_id, appointment["date"], appointment["time"]),
-        ).fetchone():
+    therapist_id = current_user().id
+    therapist = lock_therapist(therapist_id)
+    if therapist is None or therapist.status != "active":
+        return jsonify(error="You do not have access to this action."), 403
+    appointment = db.session.scalar(select(Appointment).where(
+        Appointment.id == appointment_id, Appointment.therapist_id == therapist_id,
+        Appointment.client_id.is_not(None),
+    ).with_for_update())
+    if appointment is None:
+        return jsonify(error="Appointment not found."), 404
+    allowed = {"Pending": ("Confirmed", "Cancelled"), "Confirmed": ("Completed", "Cancelled")}
+    if status not in allowed.get(appointment.status, ()):
+        return jsonify(error="Invalid appointment status transition."), 409
+    appointment.status = status
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        if unique_conflict(error, "uq_appointments_confirmed_slot"):
             return jsonify(error="The therapist already confirmed an appointment at that time."), 409
-        db.execute("UPDATE appointments SET status = ? WHERE id = ?", (status, appointment_id))
+        raise
     return jsonify(id=appointment_id, status=status)
 
 
@@ -337,15 +247,42 @@ from routes.admin_routes import admin_bp
 from routes.therapist_routes import therapist_bp
 from routes.auth_routes import auth_bp, provision_admin
 
-app.register_blueprint(client_bp)
-app.register_blueprint(admin_bp)
-app.register_blueprint(therapist_bp)
-app.register_blueprint(auth_bp)
-app.cli.add_command(provision_admin)
 
-# ==========================================
-# 7. RUN SERVER
-# ==========================================
+def create_app(test_config=None):
+    app = Flask(__name__, template_folder=TEMPLATES_DIR, static_folder=STATIC_DIR, static_url_path="/static")
+    app.config.update(
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+        SESSION_REFRESH_EACH_REQUEST=False,
+        MAX_CONTENT_LENGTH=64 * 1024,
+    )
+    app.config.update(database_config() if test_config is None else test_config)
+    db.init_app(app)
+    migrate.init_app(app, db, directory=os.path.join(CURRENT_DIR, "migrations"), render_as_batch=False)
+    app.jinja_env.globals.update(csrf_token=csrf_token, current_user=current_user, dashboard_url=dashboard_url)
+    app.register_error_handler(DBAPIError, handle_database_error)
+    app.after_request(prevent_account_response_caching)
+    app.add_url_rule("/styles.css", view_func=serve_css)
+    app.add_url_rule("/<path:subpath>/styles.css", view_func=serve_css)
+    app.add_url_rule("/solace-logo-pnjee.png", view_func=serve_solace_logo)
+    app.add_url_rule("/static/solace-logo-pnjee.png", view_func=serve_solace_logo)
+    app.add_url_rule("/<path:subpath>/solace-logo-pnjee.png", view_func=serve_solace_logo)
+    app.add_url_rule("/sean-pages.js", view_func=serve_sean_page_scripts)
+    app.add_url_rule("/profile", view_func=profile_page)
+    app.add_url_rule("/settings", view_func=settings_page)
+    app.add_url_rule("/api/profile/<role>", view_func=update_profile, methods=["PUT"])
+    app.add_url_rule("/api/appointments", view_func=create_appointment, methods=["POST"])
+    app.add_url_rule("/api/appointments/<int:appointment_id>", view_func=update_appointment, methods=["PATCH"])
+    app.register_blueprint(client_bp)
+    app.register_blueprint(admin_bp)
+    app.register_blueprint(therapist_bp)
+    app.register_blueprint(auth_bp)
+    app.cli.add_command(provision_admin)
+    return app
+
+
+app = create_app()
 
 if __name__ == "__main__":
     app.run(port=5000)

@@ -1,6 +1,5 @@
 import re
 import secrets
-import sqlite3
 
 import click
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
@@ -8,7 +7,12 @@ from flask.cli import with_appcontext
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from auth_helpers import DASHBOARDS, csrf_required
-from database import AccountSchemaUnavailable, get_db
+from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from database import database_status, unique_conflict
+from extensions import db
+from models.user import User
 
 auth_bp = Blueprint("auth", __name__)
 EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
@@ -31,13 +35,17 @@ def validate_account(name, email, password):
 
 
 def create_account(name, email, password, role, status):
-    password_hash = generate_password_hash(password)
-    with get_db() as db:
-        return db.execute(
-            """INSERT INTO users (name, email, password_hash, role, status)
-               VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING""",
-            (name, email, password_hash, role, status),
-        ).rowcount == 1
+    db.session.add(User(name=name, email=email, password_hash=generate_password_hash(password),
+                        role=role, status=status))
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        if unique_conflict(error, "uq_users_email_lower"):
+            return False
+        raise
+    return True
+
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
@@ -47,20 +55,17 @@ def login():
         return render_template("login.html")
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
-    with get_db() as db:
-        account = db.execute(
-            "SELECT id, password_hash, role, status FROM users WHERE email = ?", (email,)
-        ).fetchone()
-    password_hash = account["password_hash"] if account else DUMMY_HASH
+    account = db.session.scalar(select(User).where(func.lower(User.email) == email))
+    password_hash = account.password_hash if account else DUMMY_HASH
     if not 1 <= len(password) <= 128 or not check_password_hash(password_hash, password) or account is None:
         return render_template("login.html", error="Email or password is incorrect.", email=email), 401
-    if account["status"] != "active":
-        message = "Your account is awaiting verification." if account["status"] == "pending" else "This account cannot sign in."
+    if account.status != "active":
+        message = "Your account is awaiting verification." if account.status == "pending" else "This account cannot sign in."
         return render_template("login.html", error=message, email=email), 403
     session.clear()
-    session["user_id"] = account["id"]
+    session["user_id"] = account.id
     session.permanent = True
-    return redirect(url_for(DASHBOARDS[account["role"]]), code=303)
+    return redirect(url_for(DASHBOARDS[account.role]), code=303)
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
@@ -109,10 +114,10 @@ def provision_admin(name, email, password):
         raise click.ClickException(error)
     try:
         created = create_account(name, email, password, "admin", "active")
-    except AccountSchemaUnavailable as exc:
-        raise click.ClickException("Apply the account migration first.") from exc
-    except sqlite3.Error as exc:
-        raise click.ClickException("Could not write the account database.") from exc
+    except DBAPIError as error:
+        message, _ = database_status(error)
+        db.session.rollback()
+        raise click.ClickException(message) from None
     if not created:
         raise click.ClickException("An account with that email already exists.")
     click.echo("Administrator created.")

@@ -1,7 +1,10 @@
 from flask import Blueprint, abort, render_template
 
 from auth_helpers import account_display, account_required, csrf_required, current_user
-from database import get_db
+from sqlalchemy import func, select
+
+from extensions import db
+from models.user import User
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -16,14 +19,13 @@ def require_administrator():
 @admin_bp.route("/admin")
 def admin_dashboard():
     user = account_display(current_user())
-    with get_db() as db:
-        admin_count = db.execute(
-            "SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'"
-        ).fetchone()[0]
-        pending_verifications = db.execute(
-            """SELECT name, date(created_at) AS date FROM users
-               WHERE role = 'therapist' AND status = 'pending' ORDER BY id DESC LIMIT 5"""
-        ).fetchall()
+    admin_count = db.session.scalar(select(func.count()).select_from(User).where(
+        User.role == "admin", User.status == "active",
+    ))
+    pending_users = db.session.scalars(select(User).where(
+        User.role == "therapist", User.status == "pending",
+    ).order_by(User.id.desc()).limit(5))
+    pending_verifications = [{"name": user.name, "date": user.created_at.date().isoformat()} for user in pending_users]
     recent_reports = [
         {"name": "Anonymous User#6767", "date": "October 27, 2026"},
         {"name": "Dr. Eggman", "date": "October 26, 2026"},
@@ -42,8 +44,7 @@ def admin_dashboard():
 
 @admin_bp.route("/admin/user-management")
 def admin_user_management():
-    with get_db() as db:
-        users = db.execute("SELECT name, email, role, status FROM users ORDER BY name, id").fetchall()
+    users = db.session.execute(select(User.name, User.email, User.role, User.status).order_by(User.name, User.id)).all()
     return render_template("admin-user-management.html", users=users, user=account_display(current_user()))
 
 
@@ -61,10 +62,9 @@ def admin_reports():
 
 @admin_bp.route("/admin/therapist-verification")
 def admin_therapist_verification():
-    with get_db() as db:
-        pending = db.execute(
-            "SELECT name, email FROM users WHERE role = 'therapist' AND status = 'pending' ORDER BY id"
-        ).fetchall()
+    pending = db.session.execute(select(User.name, User.email).where(
+        User.role == "therapist", User.status == "pending",
+    ).order_by(User.id)).all()
     return render_template(
         "admin-therapist-verification.html", pending=pending, user=account_display(current_user()),
     )

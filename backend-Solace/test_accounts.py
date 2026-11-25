@@ -1,14 +1,21 @@
 import re
-import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
+from threading import Barrier
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from app import app
-from database import get_db
+from sqlalchemy import event, inspect, select
+from sqlalchemy.engine import URL
+from sqlalchemy.exc import IntegrityError
+
+from app import create_app
+from extensions import db
+from models.account import AccountProfile, Appointment
+from models.user import User
 
 PASSWORD = "synthetic-password-123"
 OTHER_PASSWORD = "different-password-456"
@@ -17,17 +24,28 @@ TOKEN_PATTERN = rb'name="csrf_token" value="([^"]+)"'
 
 class AccountTests(unittest.TestCase):
     def setUp(self):
-        workspace = tempfile.TemporaryDirectory()
-        self.addCleanup(workspace.cleanup)
-        self.database = Path(workspace.name) / "test.sqlite3"
-        original = app.config.copy()
-        self.addCleanup(app.config.update, original)
-        app.config.update(TESTING=True, DATABASE=self.database, SESSION_COOKIE_SECURE=False)
-        self.browser = app.test_client()
+        self.configure_fixture("sqlite://")
 
-    def migrate(self):
-        result = app.test_cli_runner().invoke(args=["migrate-accounts"])
-        self.assertEqual(result.exit_code, 0, result.output or repr(result.exception))
+    def configure_fixture(self, url):
+        self.app = create_app({
+            "TESTING": True,
+            "SECRET_KEY": "synthetic-test-secret",
+            "SQLALCHEMY_DATABASE_URI": url,
+        })
+        self.browser = self.app.test_client()
+        with self.app.app_context():
+            engine = db.engine
+        self.addCleanup(engine.dispose)
+
+        @event.listens_for(engine, "connect")
+        def enforce_foreign_keys(connection, _record):
+            connection.execute("PRAGMA foreign_keys = ON")
+
+    def prepare_fixture(self):
+        # Only a disposable test-owned SQLite engine receives this schema.
+        with self.app.app_context(), db.engine.begin() as connection:
+            for table in db.metadata.sorted_tables:
+                table.create(connection)
 
     def csrf(self, browser, path="/login"):
         response = browser.get(path)
@@ -46,15 +64,18 @@ class AccountTests(unittest.TestCase):
         })
 
     def account(self, email):
-        with app.app_context(), get_db() as db:
-            return db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        with self.app.app_context():
+            return db.session.scalar(select(User).where(User.email == email))
 
     def add_account(self, name, email, role, status="active"):
-        with app.app_context(), get_db() as db:
-            return db.execute(
-                "INSERT INTO users (name, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)",
-                (name, email, generate_password_hash(PASSWORD), role, status),
-            ).lastrowid
+        with self.app.app_context():
+            user = User(name=name, email=email, password_hash=generate_password_hash(PASSWORD),
+                        role=role, status=status)
+            db.session.add(user)
+            db.session.flush()
+            user_id = user.id
+            db.session.commit()
+            return user_id
 
     def session_headers(self, browser, path):
         return {"X-CSRF-Token": self.csrf(browser, path)}
@@ -63,17 +84,18 @@ class AccountTests(unittest.TestCase):
         for path in ("/", "/login", "/register", "/search-therapist"):
             self.assertEqual(self.browser.get(path).status_code, 200)
         self.assertEqual(self.register("client@example.invalid").status_code, 503)
-        self.assertFalse(self.database.exists())
+        with self.app.app_context():
+            self.assertEqual(inspect(db.engine).get_table_names(), [])
 
     def test_registration_hashes_password_and_validates_inputs(self):
-        self.migrate()
+        self.prepare_fixture()
         response = self.register("  CLIENT@Example.Invalid  ")
         self.assertEqual((response.status_code, response.location), (303, "/login"))
         self.assertIn(b"Account created", self.browser.get("/login").data)
         account = self.account("client@example.invalid")
-        self.assertEqual((account["role"], account["status"]), ("client", "active"))
-        self.assertNotEqual(account["password_hash"], PASSWORD)
-        self.assertTrue(check_password_hash(account["password_hash"], PASSWORD))
+        self.assertEqual((account.role, account.status), ("client", "active"))
+        self.assertNotEqual(account.password_hash, PASSWORD)
+        self.assertTrue(check_password_hash(account.password_hash, PASSWORD))
         self.assertEqual(self.register("CLIENT@example.invalid").status_code, 409)
         for email, invalid in (
             ("no-domain", {}),
@@ -86,7 +108,7 @@ class AccountTests(unittest.TestCase):
                 self.assertIsNone(self.account(email))
 
     def test_login_rotates_session_and_logout_requires_csrf(self):
-        self.migrate()
+        self.prepare_fixture()
         account_id = self.add_account("Client Example", "client@example.invalid", "client")
         previous_token = self.csrf(self.browser)
         self.assertEqual(self.sign_in(self.browser, "client@example.invalid", OTHER_PASSWORD).status_code, 401)
@@ -107,20 +129,21 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.browser.get("/client").location, "/login")
 
     def test_pending_therapist_and_suspended_account(self):
-        self.migrate()
+        self.prepare_fixture()
         self.assertEqual(self.register("pending@example.invalid", role="therapist").status_code, 303)
-        self.assertEqual(self.account("pending@example.invalid")["status"], "pending")
+        self.assertEqual(self.account("pending@example.invalid").status, "pending")
         self.assertEqual(self.sign_in(self.browser, "pending@example.invalid").status_code, 403)
         client_id = self.add_account("Client Example", "client@example.invalid", "client")
         self.assertEqual(self.sign_in(self.browser, "client@example.invalid").status_code, 303)
-        with app.app_context(), get_db() as db:
-            db.execute("UPDATE users SET status = 'suspended' WHERE id = ?", (client_id,))
+        with self.app.app_context():
+            db.session.get(User, client_id).status = "suspended"
+            db.session.commit()
         self.assertEqual(self.browser.get("/client").status_code, 403)
         self.assertEqual(self.browser.post("/api/appointments", json={}).status_code, 403)
-        self.assertEqual(self.sign_in(app.test_client(), "client@example.invalid").status_code, 403)
+        self.assertEqual(self.sign_in(self.app.test_client(), "client@example.invalid").status_code, 403)
 
     def test_role_guards_on_pages_and_apis(self):
-        self.migrate()
+        self.prepare_fixture()
         paths = {
             "client": ("/client", "/schedule", "/chats"),
             "therapist": ("/therapist", "/therapist/bookings", "/therapist/appointments"),
@@ -132,7 +155,7 @@ class AccountTests(unittest.TestCase):
         for role, own_paths in paths.items():
             email = f"{role}@example.invalid"
             self.add_account(f"{role} Example", email, role)
-            browser = app.test_client()
+            browser = self.app.test_client()
             self.assertEqual(self.sign_in(browser, email).location, own_paths[0])
             for owner, protected in paths.items():
                 for path in protected:
@@ -151,20 +174,20 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(browser.post("/admin/therapist/verify/1", headers=headers).status_code, 501)
 
     def test_admin_is_provisioned_via_cli(self):
-        self.migrate()
-        result = app.test_cli_runner().invoke(
+        self.prepare_fixture()
+        result = self.app.test_cli_runner().invoke(
             args=["create-admin", "--name", "Administrator Example", "--email", "admin@example.invalid"],
             input=f"{PASSWORD}\n{PASSWORD}\n",
         )
         self.assertEqual(result.exit_code, 0, result.output)
-        self.assertEqual(self.account("admin@example.invalid")["role"], "admin")
+        self.assertEqual(self.account("admin@example.invalid").role, "admin")
         self.assertEqual(self.sign_in(self.browser, "admin@example.invalid").location, "/admin")
 
     def test_profile_isolation_and_server_controlled_fields(self):
-        self.migrate()
+        self.prepare_fixture()
         self.add_account("First Account", "first@example.invalid", "client")
         self.add_account("Second Account", "second@example.invalid", "client")
-        second = app.test_client()
+        second = self.app.test_client()
         self.sign_in(self.browser, "first@example.invalid")
         self.sign_in(second, "second@example.invalid")
         headers = self.session_headers(self.browser, "/profile")
@@ -179,20 +202,20 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b"Second Account", second.get("/profile").data)
 
     def test_scheduling_uses_account_ownership_and_checks_transitions(self):
-        self.migrate()
+        self.prepare_fixture()
         client_id = self.add_account("Booking Client", "client@example.invalid", "client")
         self.add_account("Other Client", "other-client@example.invalid", "client")
         therapist_id = self.add_account("Assigned Therapist", "therapist@example.invalid", "therapist")
         self.add_account("Other Therapist", "other-therapist@example.invalid", "therapist")
         pending_id = self.add_account("Pending Therapist", "pending@example.invalid", "therapist", "pending")
-        therapist, other_therapist, other_client = (app.test_client() for _ in range(3))
+        therapist, other_therapist, other_client = (self.app.test_client() for _ in range(3))
         for browser, email in (
             (self.browser, "client@example.invalid"), (therapist, "therapist@example.invalid"),
             (other_therapist, "other-therapist@example.invalid"), (other_client, "other-client@example.invalid"),
         ):
             self.assertEqual(self.sign_in(browser, email).status_code, 303)
 
-        directory = app.test_client().get("/search-therapist").data
+        directory = self.app.test_client().get("/search-therapist").data
         self.assertIn(b"Assigned Therapist", directory)
         self.assertNotIn(b"Pending Therapist", directory)
         self.assertNotIn(b"therapist@example.invalid", directory)
@@ -211,10 +234,12 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(created.status_code, 201)
         self.assertEqual(self.browser.post("/api/appointments", headers=headers, json=payload).status_code, 409)
         appointment_id = created.json["id"]
-        with app.app_context(), get_db() as db:
-            appointment = db.execute("SELECT * FROM appointments WHERE id = ?", (appointment_id,)).fetchone()
-            self.assertEqual((appointment["client_id"], appointment["therapist_id"]), (client_id, therapist_id))
-            self.assertEqual((appointment["client"], appointment["client_email"]), ("Booking Client", "client@example.invalid"))
+        with self.app.app_context():
+            appointment = db.session.get(Appointment, appointment_id)
+            self.assertEqual(appointment.client_account.id, client_id)
+            self.assertEqual(appointment.therapist_account.id, therapist_id)
+            self.assertEqual((appointment.client_id, appointment.therapist_id), (client_id, therapist_id))
+            self.assertEqual((appointment.client, appointment.client_email), ("Booking Client", "client@example.invalid"))
 
         self.assertIn(b"10:00 AM", self.browser.get("/schedule").data)
         self.assertNotIn("10:00 AM Â· Pending".encode(), other_client.get("/schedule").data)
@@ -238,39 +263,89 @@ class AccountTests(unittest.TestCase):
         ).status_code, 409)
         self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Confirmed"}).status_code, 409)
         self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Completed"}).status_code, 200)
+        competing_api = f"/api/appointments/{competing.json['id']}"
+        self.assertEqual(therapist.patch(competing_api, headers=therapist_headers, json={"status": "Cancelled"}).status_code, 200)
+        self.assertEqual(therapist.patch(competing_api, headers=therapist_headers, json={"status": "Confirmed"}).status_code, 409)
 
-    def test_migration_preserves_legacy_records_and_keeps_them_unassigned(self):
-        legacy = (42, "Legacy Client", "legacy@example.invalid", "Legacy Therapist", "2031-05-06",
-                  "2:00 PM", "Online consultation", "Confirmed", "Synthetic notes", "2031-04-01")
-        db = sqlite3.connect(self.database)
-        try:
-            with db:
-                db.execute("""CREATE TABLE appointments (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, client TEXT NOT NULL, client_email TEXT NOT NULL,
-                    therapist TEXT NOT NULL, date TEXT NOT NULL, time TEXT NOT NULL,
-                    session_type TEXT NOT NULL DEFAULT 'Online consultation',
-                    status TEXT NOT NULL DEFAULT 'Pending', notes TEXT, created_at TEXT
-                )""")
-                db.execute("INSERT INTO appointments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", legacy)
-                db.execute("CREATE TABLE profiles (role TEXT PRIMARY KEY, data TEXT NOT NULL)")
-                db.execute("INSERT INTO profiles VALUES ('client', '{}')")
-        finally:
-            db.close()
-        self.migrate()
-        self.migrate()
+    def test_unassigned_legacy_appointments_remain_inaccessible(self):
+        self.prepare_fixture()
         self.add_account("Legacy Therapist", "therapist@example.invalid", "therapist")
         self.add_account("Legacy Client", "legacy@example.invalid", "client")
-        with app.app_context(), get_db() as connection:
-            self.assertEqual(tuple(connection.execute("SELECT * FROM appointments").fetchone()), (*legacy, None, None))
-            self.assertEqual(connection.execute("SELECT count(*) FROM profiles").fetchone()[0], 1)
-            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        with self.app.app_context():
+            db.session.add(Appointment(
+                id=42, client="Legacy Client", client_email="legacy@example.invalid",
+                therapist="Legacy Therapist", date="2031-05-06", time="2:00 PM", status="Confirmed",
+            ))
+            db.session.commit()
         self.sign_in(self.browser, "therapist@example.invalid")
         self.assertNotIn(b"Legacy Client", self.browser.get("/therapist/bookings").data)
         headers = self.session_headers(self.browser, "/therapist/bookings")
         self.assertEqual(self.browser.patch("/api/appointments/42", headers=headers, json={"status": "Cancelled"}).status_code, 404)
-        client = app.test_client()
+        client = self.app.test_client()
         self.sign_in(client, "legacy@example.invalid")
         self.assertNotIn("2031".encode(), client.get("/schedule").data)
+
+    def test_database_rejects_duplicate_email_and_missing_profile_owner(self):
+        self.prepare_fixture()
+        self.add_account("Existing", "Upper@example.invalid", "client")
+        self.assertEqual(self.register("upper@example.invalid").status_code, 409)
+        with self.app.app_context():
+            db.session.add(AccountProfile(user_id=9999, data="{}"))
+            with self.assertRaises(IntegrityError):
+                db.session.commit()
+            db.session.rollback()
+
+    def test_database_rejects_overlapping_confirmed_slots(self):
+        self.prepare_fixture()
+        client_id = self.add_account("First", "first@example.invalid", "client")
+        other_id = self.add_account("Second", "second@example.invalid", "client")
+        therapist_id = self.add_account("Therapist", "therapist@example.invalid", "therapist")
+        fields = dict(client="Example", therapist="Therapist", date="2031-05-06", time="2:00 PM",
+                      therapist_id=therapist_id, status="Confirmed")
+        with self.app.app_context():
+            db.session.add(Appointment(client_id=client_id, **fields))
+            db.session.commit()
+            db.session.add(Appointment(client_id=other_id, **fields))
+            with self.assertRaises(IntegrityError):
+                db.session.commit()
+            db.session.rollback()
+
+    def test_simultaneous_confirmations_have_one_winner(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.configure_fixture(URL.create("sqlite", database=str(Path(workspace.name, "fixture.db"))))
+        self.prepare_fixture()
+        first_id = self.add_account("First", "first@example.invalid", "client")
+        second_id = self.add_account("Second", "second@example.invalid", "client")
+        therapist_id = self.add_account("Therapist", "therapist@example.invalid", "therapist")
+        with self.app.app_context():
+            appointments = [
+                Appointment(client_id=client_id, client="Client", therapist_id=therapist_id,
+                            therapist="Therapist", date="2031-05-06", time="2:00 PM")
+                for client_id in (first_id, second_id)
+            ]
+            db.session.add_all(appointments)
+            db.session.flush()
+            ids = [appointment.id for appointment in appointments]
+            db.session.commit()
+
+        barrier = Barrier(2)
+
+        def confirm(appointment_id):
+            browser = self.app.test_client()
+            with browser.session_transaction() as account_session:
+                account_session["user_id"] = therapist_id
+                account_session["csrf_token"] = "synthetic-token"
+            barrier.wait(timeout=10)
+            return browser.patch(f"/api/appointments/{appointment_id}",
+                                 headers={"X-CSRF-Token": "synthetic-token"},
+                                 json={"status": "Confirmed"}).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            self.assertEqual(sorted(workers.map(confirm, ids)), [200, 409])
+        with self.app.app_context():
+            states = db.session.scalars(select(Appointment.status)).all()
+            self.assertCountEqual(states, ["Confirmed", "Pending"])
 
 
 if __name__ == "__main__":

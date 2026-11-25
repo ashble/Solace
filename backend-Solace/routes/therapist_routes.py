@@ -3,27 +3,29 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, render_template
 
 from auth_helpers import account_display, account_required, current_user
-from database import get_db
+from sqlalchemy import select
+
+from appointment_times import appointment_sort_key, display_appointment_date
+from extensions import db
+from models.account import Appointment
+from profiles import saved_profile
 
 therapist_bp = Blueprint("therapist", __name__)
 
 
 def assigned_appointments(account):
-    from app import appointment_sort_key, display_appointment_date
-
-    with get_db() as db:
-        return sorted(
-            (
-                dict(row, display_date=display_appointment_date(row["date"]),
-                     sort_key=appointment_sort_key(row["date"], row["time"]))
-                for row in db.execute(
-                    """SELECT * FROM appointments
-                       WHERE therapist_id = ? AND client_id IS NOT NULL""",
-                    (account["id"],),
-                )
-            ),
-            key=lambda row: row["sort_key"],
-        )
+    rows = db.session.scalars(select(Appointment).where(
+        Appointment.therapist_id == account.id, Appointment.client_id.is_not(None),
+    ))
+    return sorted(
+        (
+            {**{column.key: getattr(row, column.key) for column in Appointment.__table__.columns},
+             "display_date": display_appointment_date(row.date),
+             "sort_key": appointment_sort_key(row.date, row.time)}
+            for row in rows
+        ),
+        key=lambda row: row["sort_key"],
+    )
 
 
 def upcoming_appointments(appointments):
@@ -37,8 +39,6 @@ def upcoming_appointments(appointments):
 @therapist_bp.get("/therapist")
 @account_required("therapist")
 def therapist_home():
-    from app import saved_profile
-
     account = current_user()
     today = date.today()
     week_start = today - timedelta(days=today.weekday())
