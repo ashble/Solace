@@ -33,19 +33,31 @@
         </div>
       </header>
 
-      <p class="welcome-subtitle">Pending accounts are listed here. Credential review and approval are currently unavailable.</p>
+      <p class="welcome-subtitle">Review pending therapist accounts. Approved therapists can sign in and appear in the directory.</p>
+      {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+      {% for message in get_flashed_messages() %}<p role="status">{{ message }}</p>{% endfor %}
       <section class="admin-full-table-box">
         <table class="admin-data-table">
-          <thead><tr><th>Name</th><th>Email</th><th>Status</th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             {% for therapist in pending %}
             <tr>
               <td>{{ therapist.name }}</td>
               <td>{{ therapist.email }}</td>
               <td><span class="status-badge status-pending">Pending</span></td>
+              <td>
+                <form method="post" action="{{ url_for('admin.admin_therapist_action', id=therapist.id, approve=true) }}" style="display: inline-block;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="action-btn">Approve</button>
+                </form>
+                <form method="post" action="{{ url_for('admin.admin_therapist_action', id=therapist.id, approve=false) }}" style="display: inline-block;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="action-btn">Reject</button>
+                </form>
+              </td>
             </tr>
             {% else %}
-            <tr><td colspan="3">No pending therapist accounts.</td></tr>
+            <tr><td colspan="4">No pending therapist accounts.</td></tr>
             {% endfor %}
           </tbody>
         </table>

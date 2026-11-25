@@ -166,12 +166,112 @@ class AccountTests(unittest.TestCase):
                         self.assertEqual(response.status_code, 302 if owner == role and path == "/chats" else expected)
                         self.assertNotIn(b"Switch Role", response.data)
             self.assertEqual(browser.get("/settings?role=admin").status_code, 200)
-            if role != "admin":
-                self.assertEqual(browser.post("/admin/therapist/verify/1").status_code, 403)
-            else:
-                headers = self.session_headers(browser, "/admin")
-                self.assertEqual(browser.post("/admin/therapist/verify/1").status_code, 403)
-                self.assertEqual(browser.post("/admin/therapist/verify/1", headers=headers).status_code, 501)
+
+    def test_therapist_decisions_require_active_admin_and_csrf(self):
+        self.prepare_fixture()
+        pending_id = self.add_account("Pending", "pending@example.invalid", "therapist", "pending")
+        paths = [f"/admin/therapist/{action}/{pending_id}" for action in ("verify", "reject")]
+
+        for path in paths:
+            response = self.browser.post(path)
+            self.assertEqual((response.status_code, response.location), (302, "/login"))
+
+        for role in ("client", "therapist", "admin"):
+            email = f"{role}@example.invalid"
+            account_id = self.add_account(role, email, role)
+            browser = self.app.test_client()
+            self.assertEqual(self.sign_in(browser, email).status_code, 303)
+            headers = self.session_headers(browser, "/login")
+            for path in paths:
+                with self.subTest(role=role, path=path):
+                    if role == "admin":
+                        self.assertEqual(browser.get(path).status_code, 405)
+                        self.assertEqual(browser.post(path).status_code, 403)
+                        bad_csrf = browser.post(path, data={"csrf_token": "wrong"})
+                        self.assertEqual(bad_csrf.status_code, 403)
+                        self.assertIn(b"Invalid or expired form token", bad_csrf.data)
+                    else:
+                        self.assertEqual(browser.post(path, headers=headers).status_code, 403)
+            if role == "admin":
+                with self.app.app_context():
+                    db.session.get(User, account_id).status = "suspended"
+                    db.session.commit()
+                for path in paths:
+                    self.assertEqual(browser.post(path, headers=headers).status_code, 403)
+        self.assertEqual(self.account("pending@example.invalid").status, "pending")
+
+    def test_therapist_decisions_validate_target_and_pending_status(self):
+        self.prepare_fixture()
+        self.add_account("Administrator", "admin@example.invalid", "admin")
+        self.assertEqual(self.sign_in(self.browser, "admin@example.invalid").status_code, 303)
+        headers = self.session_headers(self.browser, "/admin/therapist-verification")
+        invalid = (("0", 404), ("-1", 404), ("unknown", 404), (str(2**63), 404), ("99999", 404))
+        for action in ("verify", "reject"):
+            for target, expected in invalid:
+                with self.subTest(action=action, target=target):
+                    response = self.browser.post(f"/admin/therapist/{action}/{target}", headers=headers)
+                    self.assertEqual(response.status_code, expected)
+                    if target in ("0", str(2**63), "99999"):
+                        self.assertIn(b"Account was not found.", response.data)
+        for role, state in (("client", "active"), ("admin", "active"),
+                            ("therapist", "active"), ("therapist", "suspended")):
+            email = f"{role}-{state}@example.invalid"
+            target = self.add_account("Ineligible", email, role, state)
+            for action in ("verify", "reject"):
+                with self.subTest(action=action, role=role, state=state):
+                    response = self.browser.post(f"/admin/therapist/{action}/{target}", headers=headers)
+                    self.assertEqual(response.status_code, 409)
+                    self.assertIn(b"Account is not a pending therapist.", response.data)
+                    self.assertEqual(self.account(email).status, state)
+
+    def test_pending_therapists_can_be_approved_or_rejected_from_queue(self):
+        self.prepare_fixture()
+        self.add_account("Administrator", "admin@example.invalid", "admin")
+        approve_email = "approve@example.invalid"
+        reject_email = "reject@example.invalid"
+        for email, name in ((approve_email, "Approval Example"), (reject_email, "Rejection Example")):
+            self.assertEqual(self.register(email, role="therapist", name=name).status_code, 303)
+            self.assertEqual(self.sign_in(self.app.test_client(), email).status_code, 403)
+
+        approval, rejection = (self.account(email) for email in (approve_email, reject_email))
+        self.assertEqual(self.sign_in(self.browser, "admin@example.invalid").location, "/admin")
+        queue_path = "/admin/therapist-verification"
+        queue = self.browser.get(queue_path)
+        for account in (approval, rejection):
+            for action in ("verify", "reject"):
+                url = f'action="/admin/therapist/{action}/{account.id}"'.encode()
+                self.assertIn(url, queue.data)
+        token = self.csrf(self.browser, queue_path)
+
+        for account, action, message, status in (
+            (approval, "verify", b"Therapist approved.", "active"),
+            (rejection, "reject", b"Therapist rejected.", "suspended"),
+        ):
+            path = f"/admin/therapist/{action}/{account.id}"
+            with self.subTest(action=action):
+                response = self.browser.post(path, data={
+                    "csrf_token": token, "role": "admin", "status": "flagged", "id": "99999",
+                })
+                self.assertEqual((response.status_code, response.location), (303, queue_path))
+                self.assertEqual(self.account(account.email).status, status)
+                updated_queue = self.browser.get(queue_path)
+                self.assertIn(message, updated_queue.data)
+                self.assertNotIn(account.email.encode(), updated_queue.data)
+                for repeated in ("verify", "reject"):
+                    stale = self.browser.post(
+                        f"/admin/therapist/{repeated}/{account.id}", data={"csrf_token": token},
+                    )
+                    self.assertEqual(stale.status_code, 409)
+                self.assertEqual(self.account(account.email).status, status)
+
+        response = self.sign_in(self.app.test_client(), approve_email)
+        self.assertEqual((response.status_code, response.location), (303, "/therapist"))
+        response = self.sign_in(self.app.test_client(), reject_email)
+        self.assertEqual(response.status_code, 403)
+        directory = self.app.test_client().get("/search-therapist").data
+        self.assertIn(b"Approval Example", directory)
+        self.assertNotIn(b"Rejection Example", directory)
+        self.assertIn(b"No pending therapist accounts.", self.browser.get(queue_path).data)
 
     def test_admin_is_provisioned_via_cli(self):
         self.prepare_fixture()

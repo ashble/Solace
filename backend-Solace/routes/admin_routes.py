@@ -1,7 +1,7 @@
-from flask import Blueprint, abort, render_template
+from flask import Blueprint, abort, flash, redirect, render_template, url_for
 
 from auth_helpers import account_display, account_required, csrf_required, current_user
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from extensions import db
 from models.user import User
@@ -62,19 +62,41 @@ def admin_reports():
 
 @admin_bp.route("/admin/therapist-verification")
 def admin_therapist_verification():
-    pending = db.session.execute(select(User.name, User.email).where(
+    return render_therapist_verification()
+
+
+def render_therapist_verification(error=None):
+    pending = db.session.execute(select(User.id, User.name, User.email).where(
         User.role == "therapist", User.status == "pending",
     ).order_by(User.id)).all()
     return render_template(
-        "admin-therapist-verification.html", pending=pending, user=account_display(current_user()),
+        "admin-therapist-verification.html", pending=pending, user=account_display(current_user()), error=error,
     )
 
 
-@admin_bp.route("/admin/therapist/verify/<int:id>", methods=["POST"])
-@admin_bp.route("/admin/therapist/reject/<int:id>", methods=["POST"])
+@admin_bp.route("/admin/therapist/verify/<int:id>", methods=["POST"], defaults={"approve": True})
+@admin_bp.route("/admin/therapist/reject/<int:id>", methods=["POST"], defaults={"approve": False})
 @csrf_required
-def admin_therapist_action(id):
-    abort(501, description="Therapist verification is not available yet.")
+def admin_therapist_action(id, approve):
+    if not 0 < id < 2**63:
+        return render_therapist_verification("Account was not found."), 404
+
+    # The pending predicate makes competing or repeated decisions mutually exclusive.
+    decided_id = db.session.scalar(
+        update(User)
+        .where(User.id == id, User.role == "therapist", User.status == "pending")
+        .values(status="active" if approve else "suspended")
+        .returning(User.id)
+    )
+    if decided_id is None:
+        if db.session.scalar(select(User.id).where(User.id == id)) is None:
+            return render_therapist_verification("Account was not found."), 404
+        return render_therapist_verification("Account is not a pending therapist."), 409
+
+    db.session.commit()
+    flash("Therapist approved." if approve else "Therapist rejected.")
+    return redirect(url_for("admin.admin_therapist_verification"), code=303)
+
 
 @admin_bp.route("/admin/reports/resolve/<string:id>", methods=["POST"])
 @csrf_required
