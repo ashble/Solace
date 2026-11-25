@@ -1,6 +1,11 @@
 import json
 import os
 from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from alembic.script import ScriptDirectory
+from werkzeug.exceptions import NotFound
+from werkzeug.security import safe_join
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -8,7 +13,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from appointment_times import TIME_SLOTS
 from auth_helpers import account_display, account_required, csrf_required, csrf_token, current_user, dashboard_url
 from config import database_config
-from database import database_status, unique_conflict
+from database import database_at_migration_heads, database_status, unique_conflict
 from extensions import db, migrate
 from models.account import AccountProfile, Appointment
 from models.user import User
@@ -16,9 +21,9 @@ from profiles import PROFILE_DEFAULTS, saved_profile
 
 from flask import (
     Flask,
+    current_app,
     jsonify,
     render_template,
-    send_from_directory,
     request,
     session,
 )
@@ -32,19 +37,40 @@ FRONTEND_DIR = os.path.abspath(
     os.path.join(CURRENT_DIR, "..", "frontend-Solace")
 )
 
-# Auto-detect templates directory
-if os.path.isdir(os.path.join(FRONTEND_DIR, "templates")):
-    TEMPLATES_DIR = os.path.join(FRONTEND_DIR, "templates")
-else:
-    TEMPLATES_DIR = os.path.join(CURRENT_DIR, "templates")
+MIGRATIONS_DIR = os.path.join(CURRENT_DIR, "migrations")
 
-# Auto-detect static/CSS directory
-if os.path.isdir(os.path.join(FRONTEND_DIR, "static")):
-    STATIC_DIR = os.path.join(FRONTEND_DIR, "static")
-elif os.path.isdir(os.path.join(CURRENT_DIR, "static")):
-    STATIC_DIR = os.path.join(CURRENT_DIR, "static")
-else:
-    STATIC_DIR = CURRENT_DIR
+
+class SolaceApp(Flask):
+    def send_static_file(self, filename):
+        root = Path(self.static_folder)
+        joined = safe_join(str(root), filename)
+        try:
+            # Werkzeug rejects traversal. Also reject links that leave the static tree.
+            if joined is None or not Path(joined).resolve().is_relative_to(root):
+                raise NotFound()
+        except (OSError, RuntimeError, ValueError):
+            raise NotFound() from None
+        return super().send_static_file(filename)
+
+
+def frontend_directory(name):
+    frontend = Path(FRONTEND_DIR).resolve()
+    directory = frontend / name
+    if not directory.is_dir() or directory.resolve() != directory:
+        raise RuntimeError(f"Required frontend directory is missing or unsafe: frontend-Solace/{name}")
+    return str(directory)
+
+
+def health_live():
+    return jsonify(status="ok"), 200, {"Cache-Control": "no-store"}
+
+
+def health_ready():
+    ready = database_at_migration_heads(current_app.config["EXPECTED_MIGRATION_HEADS"])
+    return jsonify(status="ready" if ready else "not ready"), 200 if ready else 503, {
+        "Cache-Control": "no-store",
+    }
+
 
 def handle_database_error(error):
     message, status = database_status(error)
@@ -65,25 +91,15 @@ def prevent_account_response_caching(response):
 # ==========================================
 
 def serve_css(subpath=None):
-    return send_from_directory(os.path.join(STATIC_DIR, "css"), "styles.css")
+    return current_app.send_static_file("css/styles.css")
+
 
 def serve_solace_logo(subpath=None):
-    for folder in [
-        STATIC_DIR,
-        os.path.join(FRONTEND_DIR, "static"),
-        os.path.join(STATIC_DIR, "css"),
-        CURRENT_DIR,
-    ]:
-        if os.path.isfile(os.path.join(folder, "solace-logo-pnjee.png")):
-            return send_from_directory(folder, "solace-logo-pnjee.png")
-    return send_from_directory(STATIC_DIR, "solace-logo-pnjee.png")
+    return current_app.send_static_file("solace-logo-pnjee.png")
 
 
 def serve_sean_page_scripts():
-    js_directory = os.path.join(FRONTEND_DIR, "static", "js")
-    if os.path.isdir(js_directory) and os.path.isfile(os.path.join(js_directory, "sean-pages.js")):
-        return send_from_directory(js_directory, "sean-pages.js")
-    return ("", 204)
+    return current_app.send_static_file("js/sean-pages.js")
 
 
 # ==========================================
@@ -249,7 +265,10 @@ from routes.auth_routes import auth_bp, provision_admin
 
 
 def create_app(test_config=None):
-    app = Flask(__name__, template_folder=TEMPLATES_DIR, static_folder=STATIC_DIR, static_url_path="/static")
+    app = SolaceApp(
+        __name__, template_folder=frontend_directory("templates"),
+        static_folder=frontend_directory("static"), static_url_path="/static",
+    )
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -259,10 +278,13 @@ def create_app(test_config=None):
     )
     app.config.update(database_config() if test_config is None else test_config)
     db.init_app(app)
-    migrate.init_app(app, db, directory=os.path.join(CURRENT_DIR, "migrations"), render_as_batch=False)
+    migrate.init_app(app, db, directory=MIGRATIONS_DIR, render_as_batch=False)
+    app.config["EXPECTED_MIGRATION_HEADS"] = frozenset(ScriptDirectory(MIGRATIONS_DIR).get_heads())
     app.jinja_env.globals.update(csrf_token=csrf_token, current_user=current_user, dashboard_url=dashboard_url)
     app.register_error_handler(DBAPIError, handle_database_error)
     app.after_request(prevent_account_response_caching)
+    app.add_url_rule("/health/live", view_func=health_live)
+    app.add_url_rule("/health/ready", view_func=health_ready)
     app.add_url_rule("/styles.css", view_func=serve_css)
     app.add_url_rule("/<path:subpath>/styles.css", view_func=serve_css)
     app.add_url_rule("/solace-logo-pnjee.png", view_func=serve_solace_logo)

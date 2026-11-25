@@ -1,6 +1,22 @@
-from sqlalchemy.exc import OperationalError
+from alembic.migration import MigrationContext
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from extensions import db
+
+
+def database_at_migration_heads(expected_heads):
+    if not expected_heads:
+        return False
+    try:
+        with db.engine.connect() as connection:
+            if connection.dialect.name == "postgresql":
+                connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+                connection.exec_driver_sql("SET LOCAL statement_timeout = '2s'")
+            # Reading the version table does not initialize it or invoke migration scripts.
+            applied_heads = MigrationContext.configure(connection).get_current_heads()
+            return frozenset(applied_heads) == expected_heads
+    except SQLAlchemyError:
+        return False
 
 
 def database_status(error):

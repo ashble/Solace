@@ -29,8 +29,11 @@ def database_config():
                 raise ValueError
             if "sslmode" not in url.query:
                 url = url.update_query_dict({"sslmode": "require"})
+        timeout = url.query.get("connect_timeout", "10")
+        if not isinstance(timeout, str) or not timeout.isascii() or not timeout.isdecimal() or not 2 <= int(timeout) <= 30:
+            raise RuntimeError("DATABASE_URL connect_timeout must be between 2 and 30 seconds.")
         if "connect_timeout" not in url.query:
-            url = url.update_query_dict({"connect_timeout": "10"})
+            url = url.update_query_dict({"connect_timeout": timeout})
     except (ArgumentError, ValueError, TypeError):
         raise RuntimeError("DATABASE_URL must be a valid PostgreSQL URL with a database name.") from None
 
