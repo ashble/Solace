@@ -9,7 +9,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import select
 
-from app import create_app
+from app_factory import create_app
 from config import database_config
 from extensions import db
 from models.user import User

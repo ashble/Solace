@@ -12,7 +12,7 @@ from sqlalchemy import event, inspect, select
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError
 
-from app import create_app
+from app_factory import create_app
 from extensions import db
 from models.account import AccountProfile, Appointment
 from models.user import User
