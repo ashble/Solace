@@ -24,7 +24,11 @@
       {% endif %}
     </article>
   {% else %}
-    <p class="schedule-card-box">No therapists are available for booking yet.</p>
+    {% if directory_unavailable %}
+      <p class="schedule-card-box" role="status">The therapist directory is temporarily unavailable. Please try again later.</p>
+    {% else %}
+      <p class="schedule-card-box">No therapists are available for booking yet.</p>
+    {% endif %}
   {% endfor %}
   <p id="therapist-search-empty" class="schedule-card-box" role="status" hidden>No therapists match your search.</p>
 </section>

@@ -24,7 +24,7 @@ def listed_therapists():
         _, status = database_status(error)
         db.session.rollback()
         if status == 503:
-            return []
+            return None
         raise
 
 
@@ -50,11 +50,14 @@ def search_therapist():
     account = current_user()
     if account is not None and account.status != "active":
         account = None
+    role = account.role if account else None
+    user = account_display(account) if account else None
+    therapists = listed_therapists()
+    unavailable = therapists is None
     return render_template(
-        "search-therapist.html", therapists=listed_therapists(),
-        role=account.role if account else None, active_tab="search",
-        user=account_display(account) if account else None,
-    )
+        "search-therapist.html", therapists=therapists or [], directory_unavailable=unavailable,
+        role=role, active_tab="search", user=user,
+    ), 503 if unavailable else 200
 
 
 @client_bp.get("/schedule")
@@ -68,7 +71,7 @@ def client_schedule():
     return render_template(
         "schedule.html", role="client", active_tab="schedule",
         user=account_display(account, saved_profile(account)["name"]),
-        therapists=listed_therapists(), preferred_therapist=request.args.get("therapist", type=int),
+        therapists=listed_therapists() or [], preferred_therapist=request.args.get("therapist", type=int),
         time_slots=TIME_SLOTS, earliest_date=appointment_times.booking_now().date().isoformat(), appointments=appointments,
     )
 

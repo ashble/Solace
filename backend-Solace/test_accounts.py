@@ -83,11 +83,60 @@ class AccountTests(unittest.TestCase):
         return {"X-CSRF-Token": self.csrf(browser, path)}
 
     def test_public_pages_do_not_initialize_database(self):
-        for path in ("/", "/login", "/register", "/search-therapist"):
+        for path in ("/", "/login", "/register"):
             self.assertEqual(self.browser.get(path).status_code, 200)
+        directory = self.browser.get("/search-therapist")
+        self.assertEqual(directory.status_code, 503)
+        self.assertIn(b"The therapist directory is temporarily unavailable.", directory.data)
+        self.assertNotIn(b"No therapists are available for booking yet.", directory.data)
+        self.assertNotIn(b"no such table", directory.data)
         self.assertEqual(self.register("client@example.invalid").status_code, 503)
         with self.app.app_context():
             self.assertEqual(inspect(db.engine).get_table_names(), [])
+
+    def test_empty_therapist_directory_is_distinct_from_unavailable_directory(self):
+        self.prepare_fixture()
+        directory = self.browser.get("/search-therapist")
+        self.assertEqual(directory.status_code, 200)
+        self.assertIn(b"No therapists are available for booking yet.", directory.data)
+        self.assertNotIn(b"temporarily unavailable", directory.data)
+
+    def test_first_release_navigation_hides_unfinished_features(self):
+        self.prepare_fixture()
+        role_links = {
+            "client": ("/client", ("/profile", "/search-therapist", "/schedule", "/schedule#appointment-history")),
+            "therapist": ("/therapist", ("/profile", "/therapist/bookings", "/therapist/appointments")),
+            "admin": ("/admin", ("/profile", "/admin/user-management", "/admin/therapist-verification")),
+        }
+        for role, (dashboard, links) in role_links.items():
+            with self.subTest(role=role):
+                email = f"{role}@example.invalid"
+                self.add_account(role, email, role)
+                browser = self.app.test_client()
+                self.assertEqual(self.sign_in(browser, email).location, dashboard)
+                page = browser.get(dashboard)
+                profile = browser.get("/profile")
+                self.assertEqual((page.status_code, profile.status_code), (200, 200))
+                for link in links:
+                    self.assertIn(f'href="{link}"'.encode(), page.data)
+                for hidden in (b'href="/chats"', b'href="/settings"', b'href="/admin/reports"'):
+                    self.assertNotIn(hidden, page.data)
+                    self.assertNotIn(hidden, profile.data)
+                self.assertIn(b"Edit Profile", profile.data)
+                if role == "client":
+                    self.assertIn(b"Your Appointments", page.data)
+                    self.assertNotIn(b"Session History", page.data)
+                elif role == "admin":
+                    self.assertIn(b"Active Administrators", page.data)
+                    self.assertIn(b"Pending Verifications", page.data)
+                    self.assertNotIn(b"Sample Reports", page.data)
+                    self.assertNotIn(b"Export log", profile.data)
+                    self.assertNotIn(b"Publish broadcast", profile.data)
+                    self.assertNotIn(b"Run security audit", profile.data)
+                    reports = browser.get("/admin/reports")
+                    self.assertEqual(reports.status_code, 200)
+                    self.assertIn(b"Reports are unavailable in this release.", reports.data)
+                    self.assertNotIn(b"REP-1042", reports.data)
 
     def test_registration_hashes_password_and_validates_inputs(self):
         self.prepare_fixture()

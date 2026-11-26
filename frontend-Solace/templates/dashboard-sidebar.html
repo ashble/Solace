@@ -1,5 +1,5 @@
 {% macro item(endpoint, label, icon=None, anchor=None) %}
-  {% set active = request.endpoint == endpoint and not anchor %}
+  {% set active = request.endpoint == endpoint %}
   <a class="nav-item{% if active %} active{% endif %}" href="{{ url_for(endpoint, **({'_anchor': anchor} if anchor else {})) }}"{% if active %} aria-current="page"{% endif %}>
     {% if icon %}<img class="nav-icon" src="{{ url_for('static', filename='img/icons/' ~ icon ~ '.png') }}" alt="">{% endif %}
     <span>{{ label }}</span>
@@ -20,9 +20,7 @@
         {% if role == 'client' %}
           {{ item('client.client_dashboard', 'Dashboard', 'home') }}
           {{ item('client.search_therapist', 'Search Therapist', 'profesional') }}
-          {{ item('client.client_schedule', 'Appointments', 'appointments') }}
-          {{ item('client.client_chats', 'Messages', 'messages') }}
-          {{ item('client.client_schedule', 'Session History', 'session-history', 'appointment-history') }}
+          {{ item('client.client_schedule', 'Your Appointments', 'appointments', 'appointment-history') }}
         {% elif role == 'therapist' %}
           {{ item('therapist.therapist_home', 'Dashboard', 'home') }}
           {{ item('therapist.therapist_bookings', 'Bookings', 'sessions') }}
@@ -31,13 +29,11 @@
           {{ item('admin.admin_dashboard', 'Dashboard', 'home') }}
           {{ item('admin.admin_therapist_verification', 'Therapist Verification', 'verification') }}
           {{ item('admin.admin_user_management', 'User Management', 'clients') }}
-          {{ item('admin.admin_reports', 'Reports', 'session-history') }}
         {% endif %}
       </nav>
       <div class="sidebar-section-label">Account</div>
       <nav class="sidebar-nav" aria-label="Account">
         {{ item('profile_page', 'Profile', 'profile') }}
-        {{ item('settings_page', 'Settings', 'settings') }}
       </nav>
       {% include "account-logout.html" %}
     {% else %}
