@@ -57,6 +57,9 @@ reuse. The key space allows at most 131,074 rows, with no raw addresses,
 credentials, or email addresses stored. Source limits can be shared by NAT
 users, IPv6 /64 prefixes, or hash collisions. Fixed windows can allow bursts at
 the boundary, and a burst can temporarily exhaust the service-wide budget.
+On denial the limiter reads the rejecting bucket's window and PostgreSQL time
+again. Retry-After rounds up to whole seconds with a one-second minimum if the
+window has already expired by the time it is measured.
 
 The PostgreSQL reservation transaction uses a fixed two-second statement
 timeout and one-second lock timeout. The settings apply to the limiter

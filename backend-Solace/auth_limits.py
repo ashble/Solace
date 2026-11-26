@@ -3,10 +3,11 @@
 import hashlib
 import hmac
 import ipaddress
+from math import ceil
 from time import time
 
 from flask import current_app, request
-from sqlalchemy import CheckConstraint, text
+from sqlalchemy import CheckConstraint, extract, func, select, text
 
 from extensions import db
 
@@ -68,15 +69,24 @@ def retry_after(action):
                          request_source().encode("ascii"), hashlib.sha256)
     source_bucket = action_index * SOURCE_BUCKETS + int.from_bytes(digest[:2], "big")
     with db.engine.connect() as connection, connection.begin() as transaction:
-        if connection.dialect.name == "postgresql":
+        postgres = connection.dialect.name == "postgresql"
+        if postgres:
             connection.exec_driver_sql("SET LOCAL statement_timeout = '2s'")
             connection.exec_driver_sql("SET LOCAL lock_timeout = '1s'")
             now = connection.scalar(text("SELECT EXTRACT(EPOCH FROM clock_timestamp())"))
         else:
             now = time()
-        window, elapsed = divmod(int(now), WINDOW_SECONDS)
+        window = int(now) // WINDOW_SECONDS
         for bucket, limit in ((source_bucket, source_limit), (-1 - action_index, global_limit)):
             if connection.scalar(_RESERVE, {"bucket": bucket, "window": window, "limit": limit}) is None:
+                # PostgreSQL still holds the rejected upsert's conflicting row lock here.
+                denied = select(AuthAttemptBucket.window_id).where(AuthAttemptBucket.bucket == bucket)
+                if postgres:
+                    denied_window, denied_at = connection.execute(
+                        denied.add_columns(extract("epoch", func.clock_timestamp())),
+                    ).one()
+                else:
+                    denied_window, denied_at = connection.execute(denied).scalar_one(), time()
                 transaction.rollback()
-                return WINDOW_SECONDS - elapsed
+                return max(1, ceil((denied_window + 1) * WINDOW_SECONDS - denied_at))
     return None

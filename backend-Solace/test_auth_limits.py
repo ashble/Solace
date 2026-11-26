@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from ipaddress import ip_address
 from pathlib import Path
 from threading import Barrier
@@ -93,7 +94,64 @@ class AuthLimitsTests(unittest.TestCase):
             ])
             clock = connection.scalar.call_args_list[0].args[0]
             self.assertIn("clock_timestamp()", str(clock))
+            self.assertEqual(connection.scalar.call_count, 3)
+            connection.execute.assert_not_called()
             checkout.__exit__.assert_called_once_with(None, None, None)
+
+    def test_postgres_denial_uses_rejecting_bucket_and_fresh_clock(self):
+        cases = (
+            ("source rounds up", [601, None], 2, "601.25", "299"),
+            ("source near expiry", [601, None], 2, "899.99", "1"),
+            ("source expired during denial", [899, None], 2, "900.01", "1"),
+            ("source advanced during contention", [899, None], 3, "900.01", "300"),
+            ("global near expiry", [601, 2, None], 2, "898.95", "2"),
+            ("global advanced during contention", [899, 2, None], 3, "901.25", "299"),
+        )
+        for label, scalars, denied_window, denied_at, expected in cases:
+            with self.subTest(label=label), patch("auth_limits.db") as limiter_db:
+                connection = limiter_db.engine.connect.return_value.__enter__.return_value
+                connection.dialect.name = "postgresql"
+                connection.scalar.side_effect = scalars
+                connection.execute.return_value.one.return_value = (denied_window, Decimal(denied_at))
+
+                response = self.submit("/login")
+
+                self.assertEqual((response.status_code, response.headers["Retry-After"]), (429, expected))
+                self.assertEqual(connection.scalar.call_count, len(scalars))
+                connection.execute.assert_called_once()
+                rejecting_bucket = connection.scalar.call_args.args[1]["bucket"]
+                query = connection.execute.call_args.args[0].compile()
+                self.assertIn("clock_timestamp()", str(query))
+                self.assertEqual(query.params, {"bucket_1": rejecting_bucket})
+                connection.assert_has_calls([
+                    call.execute(ANY), call.execute().one(), call.begin().__enter__().rollback(),
+                ])
+
+    def test_postgres_failure_reading_fresh_clock_is_unavailable(self):
+        failure = DBAPIError("private SQL", {}, SimpleNamespace(sqlstate="57014"))
+        with patch("auth_limits.db") as limiter_db, self.assertLogs(self.app.logger, level="WARNING"):
+            checkout = limiter_db.engine.connect.return_value
+            connection = checkout.__enter__.return_value
+            connection.dialect.name = "postgresql"
+            connection.scalar.side_effect = [899, 2, None]
+            connection.execute.side_effect = failure
+
+            self.assert_unavailable(self.submit("/register"))
+
+            self.assertEqual(connection.scalar.call_count, 3)
+            connection.begin.return_value.__exit__.assert_called_once_with(DBAPIError, failure, ANY)
+            checkout.__exit__.assert_called_once_with(DBAPIError, failure, ANY)
+
+    @patch.dict("auth_limits.POLICIES", {"register": (1, 4, 1)})
+    def test_global_denial_reads_fresh_time_and_rolls_back_other_source(self):
+        with patch("auth_limits.time", return_value=601):
+            self.assertEqual(self.submit("/register").status_code, 400)
+        with patch("auth_limits.time", side_effect=[602, 899.5]):
+            denied = self.submit("/register", address="192.0.2.11")
+        self.assertEqual((denied.status_code, denied.headers["Retry-After"]), (429, "1"))
+        with self.app.app_context():
+            buckets = db.session.scalars(select(AuthAttemptBucket)).all()
+            self.assertEqual(sorted(bucket.attempts for bucket in buckets), [1, 1])
 
     def test_postgres_timeout_stops_both_routes_and_releases_contexts(self):
         for path, state in (("/login", "57014"), ("/register", "55P03")):
