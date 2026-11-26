@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 from alembic.script import ScriptDirectory
@@ -10,7 +10,8 @@ from werkzeug.security import safe_join
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from appointment_times import TIME_SLOTS, appointment_summary
+import appointment_times
+from appointment_times import TIME_SLOTS, appointment_start, appointment_summary
 from auth_helpers import account_display, account_required, csrf_required, csrf_token, current_user, dashboard_url
 from config import database_config
 from database import database_at_migration_heads, database_status, unique_conflict
@@ -183,8 +184,8 @@ def create_appointment():
         time = payload["time"]
         if time not in TIME_SLOTS:
             raise ValueError
-        starts_at = datetime.combine(appointment_date, datetime.strptime(time, "%I:%M %p").time())
-        if starts_at <= datetime.now():
+        starts_at = appointment_start(appointment_date, time)
+        if starts_at <= appointment_times.booking_now():
             raise ValueError
     except (KeyError, TypeError, ValueError):
         return jsonify(error="Choose an available therapist, future date, and time slot."), 400
@@ -257,7 +258,7 @@ def update_appointment(appointment_id):
         if unique_conflict(error, "uq_appointments_confirmed_slot"):
             return jsonify(error="You already confirmed another appointment at that time.", code="slot_conflict"), 409
         raise
-    return jsonify(id=appointment_id, status=status)
+    return jsonify(id=appointment_id, status=status, evaluated_at=appointment_times.booking_now().timestamp())
 
 
 # ==========================================

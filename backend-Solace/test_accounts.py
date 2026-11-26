@@ -2,9 +2,10 @@ import re
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Barrier
+from unittest.mock import patch
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -12,6 +13,7 @@ from sqlalchemy import event, inspect, select
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError
 
+from appointment_times import BOOKING_TIMEZONE
 from app_factory import create_app
 from extensions import db
 from models.account import AccountProfile, Appointment
@@ -301,7 +303,8 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn(b"Edited First", second.get("/profile").data)
         self.assertIn(b"Second Account", second.get("/profile").data)
 
-    def test_scheduling_uses_account_ownership_and_checks_transitions(self):
+    @patch("appointment_times.booking_now", return_value=datetime(2030, 1, 1, 9, tzinfo=BOOKING_TIMEZONE))
+    def test_scheduling_uses_account_ownership_and_checks_transitions(self, clock):
         self.prepare_fixture()
         client_id = self.add_account("Booking Client", "client@example.invalid", "client")
         self.add_account("Other Client", "other-client@example.invalid", "client")
@@ -322,7 +325,7 @@ class AccountTests(unittest.TestCase):
         schedule = self.browser.get(f"/schedule?therapist={therapist_id}").data
         self.assertIn(f'value="{therapist_id}" selected'.encode(), schedule)
 
-        booking_date = date.today() + timedelta(days=1)
+        booking_date = clock.return_value.date() + timedelta(days=1)
         payload = {
             "therapist_id": therapist_id, "date": booking_date.isoformat(),
             "time": "10:00 AM", "client": "Forged identity", "client_email": "forged@example.invalid",
@@ -348,7 +351,7 @@ class AccountTests(unittest.TestCase):
             "time": "10:00 AM",
         })
         persisted = self.browser.get("/schedule").get_data(as_text=True)
-        self.assertIn(f'{created.json["therapist"]} · {created.json["display_date"]} at 10:00 AM · Pending', persisted)
+        self.assertIn(f'{created.json["therapist"]} · {created.json["display_date"]} at 10:00 AM PHT · Pending', persisted)
 
         self.assertIn(b"10:00 AM", self.browser.get("/schedule").data)
         self.assertNotIn("10:00 AM Â· Pending".encode(), other_client.get("/schedule").data)
@@ -367,7 +370,11 @@ class AccountTests(unittest.TestCase):
         for invalid in ({}, {"expected_status": "unknown"}, {"expected_status": ["Pending"]}):
             response = therapist.patch(api, headers=therapist_headers, json={"status": "Confirmed", **invalid})
             self.assertEqual(response.status_code, 400)
-        self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Confirmed", "expected_status": "Pending"}).status_code, 200)
+        decision = therapist.patch(api, headers=therapist_headers, json={
+            "status": "Confirmed", "expected_status": "Pending",
+        })
+        self.assertEqual(decision.status_code, 200)
+        self.assertEqual(decision.json["evaluated_at"], clock.return_value.timestamp())
         self.assertIn(b"10:00 AM", therapist.get("/therapist").data)
         self.assertIn(b"Confirmed", self.browser.get("/schedule").data)
         stale_reject = therapist.patch(api, headers=therapist_headers, json={
@@ -411,6 +418,59 @@ class AccountTests(unittest.TestCase):
         for status in (b"Pending", b"Confirmed", b"Cancelled", b"Completed"):
             self.assertIn(b'data-booking-filter="' + status + b'"', bookings)
         self.assertIn(b'data-decision-result class="booking-action-label">Completed</span>', bookings)
+
+    @patch("appointment_times.booking_now")
+    def test_manila_midnight_and_same_day_slot_cutoff(self, clock):
+        self.prepare_fixture()
+        self.add_account("Client", "client@example.invalid", "client")
+        therapist_id = self.add_account("Therapist", "therapist@example.invalid", "therapist")
+        self.assertEqual(self.sign_in(self.browser, "client@example.invalid").status_code, 303)
+        queue = self.app.test_client()
+        self.assertEqual(self.sign_in(queue, "therapist@example.invalid").status_code, 303)
+
+        def freeze(hour, minute, day=1):
+            clock.return_value = datetime(2030, 1, day, hour, minute, tzinfo=timezone.utc).astimezone(BOOKING_TIMEZONE)
+
+        freeze(15, 59)
+        self.assertIn(b'min="2030-01-01"', self.browser.get("/schedule").data)
+        headers = self.session_headers(self.browser, "/schedule")
+        test_date = "2030-01-02"
+
+        def book(day, slot):
+            return self.browser.post("/api/appointments", headers=headers, json={
+                "therapist_id": therapist_id, "date": day, "time": slot,
+            })
+
+        freeze(16, 0)
+        page = self.browser.get("/schedule").data
+        self.assertIn(b'min="2030-01-02"', page)
+        self.assertIn(b"Philippine time (PHT)", page)
+        self.assertEqual(book("2030-01-01", "5:00 PM").status_code, 400)
+        self.assertEqual(book("2030-02-30", "8:00 AM").status_code, 400)
+        self.assertEqual(book(test_date, "08:00").status_code, 400)
+        first = book(test_date, "8:00 AM")
+        self.assertEqual(first.status_code, 201)
+
+        # 01:00 UTC is 09:00 in Manila on January 2.
+        freeze(1, 0, day=2)
+        self.assertEqual(book(test_date, "8:00 AM").status_code, 400)
+        self.assertEqual(book(test_date, "9:00 AM").status_code, 400)
+        later = book(test_date, "10:00 AM")
+        self.assertEqual(later.status_code, 201)
+        queue_headers = self.session_headers(queue, "/therapist/bookings")
+        for reservation in (first, later):
+            confirmed = queue.patch(f'/api/appointments/{reservation.json["id"]}', headers=queue_headers,
+                                    json={"status": "Confirmed", "expected_status": "Pending"})
+            self.assertEqual(confirmed.status_code, 200)
+
+        dashboard = queue.get("/therapist").data
+        self.assertIn(b"January 2, 2030 at 10:00 AM PHT", dashboard)
+        self.assertNotIn(b"January 2, 2030 at 8:00 AM PHT", dashboard)
+        appointments = queue.get("/therapist/appointments").data
+        self.assertIn(b'data-appointment-stat="upcoming">1<', appointments)
+        self.assertIn(b'data-appointment-stat="next_session">10:00 AM PHT<', appointments)
+        schedule = self.browser.get("/schedule").get_data(as_text=True)
+        self.assertIn("January 2, 2030 at 10:00 AM PHT · Confirmed", schedule)
 
     def test_unassigned_legacy_appointments_remain_inaccessible(self):
         self.prepare_fixture()

@@ -1,10 +1,11 @@
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
 from flask import Blueprint, render_template
 
 from auth_helpers import account_display, account_required, current_user
 from sqlalchemy import select
 
+import appointment_times
 from appointment_times import appointment_sort_key, display_appointment_date
 from extensions import db
 from models.account import Appointment
@@ -28,11 +29,11 @@ def assigned_appointments(account):
     )
 
 
-def upcoming_appointments(appointments):
-    now = datetime.now().timestamp()
+def upcoming_appointments(appointments, now):
+    cutoff = now.timestamp()
     return [
         row for row in appointments
-        if row["status"] == "Confirmed" and row["sort_key"] >= now
+        if row["status"] == "Confirmed" and row["sort_key"] >= cutoff
     ]
 
 
@@ -40,14 +41,15 @@ def upcoming_appointments(appointments):
 @account_required("therapist")
 def therapist_home():
     account = current_user()
-    today = date.today()
+    now = appointment_times.booking_now()
+    today = now.date()
     week_start = today - timedelta(days=today.weekday())
     week = [week_start + timedelta(days=offset) for offset in range(7)]
     calendar_days = [
         {"day": day.strftime("%a"), "date": day.day, "active": day == today}
         for day in week
     ]
-    upcoming = next(iter(upcoming_appointments(assigned_appointments(account))), None)
+    upcoming = next(iter(upcoming_appointments(assigned_appointments(account), now)), None)
     return render_template(
         "index.html", role="therapist", active_tab="dashboard",
         user=account_display(account, saved_profile(account)["name"]), calendar_days=calendar_days,
@@ -70,12 +72,12 @@ def therapist_bookings():
 def therapist_appointments():
     account = current_user()
     appointments = assigned_appointments(account)
-    upcoming = upcoming_appointments(appointments)
+    upcoming = upcoming_appointments(appointments, appointment_times.booking_now())
     stats = {
         "upcoming": len(upcoming),
         "pending": sum(row["status"] == "Pending" for row in appointments),
         "active_users": len({row["client_id"] for row in appointments if row["status"] != "Cancelled"}),
-        "next_session": upcoming[0]["time"] if upcoming else "â€”",
+        "next_session": upcoming[0]["time"] if upcoming else "—",
     }
     return render_template(
         "appointments.html", role="therapist", active_page="appointments",

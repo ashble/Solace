@@ -47,7 +47,7 @@
       list.querySelector('p')?.remove();
       const item = document.createElement('li');
       item.dataset.appointmentId = appointment.id;
-      item.textContent = `${appointment.therapist} · ${appointment.display_date} at ${appointment.time} · ${appointment.status}`;
+      item.textContent = `${appointment.therapist} · ${appointment.display_date} at ${appointment.time} PHT · ${appointment.status}`;
       items.prepend(item);
       if (!items.parentElement) list.append(items);
       form.elements.date.value = '';

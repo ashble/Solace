@@ -44,7 +44,7 @@
     if (reviewing(row)) reviewConfirm.disabled = disabled;
   }
 
-  function applyDecision(row, status) {
+  function applyDecision(row, status, evaluatedAt) {
     row.dataset.status = status;
     const badge = row.querySelector('.status-badge');
     badge.className = `status-badge status-${status.toLowerCase()}`;
@@ -57,7 +57,7 @@
       result.hidden = false;
     }
     if (reviewing(row)) reviewDialog.close();
-    refreshStatusCounts();
+    refreshStatusCounts(evaluatedAt);
     renderRows();
   }
 
@@ -102,11 +102,12 @@
         showFeedback(row, 'Could not verify the appointment update. Reload the list to check its status.');
         return;
       }
-      if (!result || String(result.id) !== row.dataset.appointmentId || result.status !== status) {
+      if (!result || String(result.id) !== row.dataset.appointmentId || result.status !== status ||
+          !Number.isFinite(result.evaluated_at)) {
         showFeedback(row, 'Could not verify the appointment update. Reload the list to check its status.');
         return;
       }
-      applyDecision(row, result.status);
+      applyDecision(row, result.status, result.evaluated_at);
       const messages = {
         confirm: 'Appointment confirmed.',
         reject: 'Appointment request rejected.',
@@ -158,7 +159,7 @@
   const previousButton = pagination?.querySelector('.previous-page');
   const nextButton = pagination?.querySelector('.next-page');
 
-  function refreshStatusCounts() {
+  function refreshStatusCounts(now) {
     bookingFilters.forEach((button) => {
       const status = button.dataset.bookingFilter;
       const count = rows.filter((row) => status === 'all' || row.dataset.status === status).length;
@@ -166,7 +167,6 @@
     });
     const upcomingCount = document.querySelector('[data-appointment-stat="upcoming"]');
     if (!upcomingCount) return;
-    const now = Date.now() / 1000;
     const upcoming = rows.filter((row) => row.dataset.status === 'Confirmed' && Number(row.dataset.schedule) >= now);
     upcoming.sort((left, right) => Number(left.dataset.schedule) - Number(right.dataset.schedule));
     upcomingCount.textContent = upcoming.length;
@@ -174,7 +174,7 @@
       rows.filter((row) => row.dataset.status === 'Pending').length;
     document.querySelector('[data-appointment-stat="active_users"]').textContent =
       new Set(rows.filter((row) => row.dataset.status !== 'Cancelled').map((row) => row.dataset.clientId)).size;
-    document.querySelector('[data-appointment-stat="next_session"]').textContent = upcoming[0]?.dataset.time || '—';
+    document.querySelector('[data-appointment-stat="next_session"]').textContent = upcoming.length ? `${upcoming[0].dataset.time} PHT` : '—';
   }
 
   function renderRows() {

@@ -4,7 +4,7 @@ import os
 import secrets
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import timedelta
 from threading import Barrier, Event, Lock
 from time import monotonic
 
@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from werkzeug.security import generate_password_hash
 
+from appointment_times import booking_now
 from extensions import db
 from models.account import AccountProfile, Appointment
 from models.user import User
@@ -30,7 +31,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app, cls.engine = create_live_test_app(os.environ)
         cls.addClassCleanup(cls.engine.dispose)
-        cls.day = (date.today() + timedelta(days=7)).isoformat()
+        cls.day = (booking_now().date() + timedelta(days=7)).isoformat()
 
     def setUp(self):
         self.run_id = secrets.token_hex(10)

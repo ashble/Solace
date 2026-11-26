@@ -44,7 +44,7 @@
 </article>
 <article class="appointment-stat-card stat-next">
 <span>Next Session</span>
-<strong data-appointment-stat="next_session">{{ stats.next_session }}</strong>
+<strong data-appointment-stat="next_session">{{ stats.next_session }}{% if stats.upcoming %} PHT{% endif %}</strong>
 </article>
 </section>
 <section class="booking-list-card sean-table-page">
@@ -98,10 +98,10 @@
 </thead>
 <tbody>
 {% for item in appointments %}
-<tr data-appointment-id="{{ item.id }}" data-status="{{ item.status }}" data-schedule="{{ item.sort_key }}" data-client-id="{{ item.client_id }}" data-time="{{ item.time }}" data-client="{{ item.client }}" data-email="{{ item.client_email }}" data-schedule-label="{{ item.display_date }} · {{ item.time }}" data-session="{{ item.session_type }}" data-search="{{ item.client|lower }} {{ item.client_email|lower }} {{ item.session_type|lower }}">
+<tr data-appointment-id="{{ item.id }}" data-status="{{ item.status }}" data-schedule="{{ item.sort_key }}" data-client-id="{{ item.client_id }}" data-time="{{ item.time }}" data-client="{{ item.client }}" data-email="{{ item.client_email }}" data-schedule-label="{{ item.display_date }} · {{ item.time }} PHT" data-session="{{ item.session_type }}" data-search="{{ item.client|lower }} {{ item.client_email|lower }} {{ item.session_type|lower }}">
 <td class="serif-td font-medium" data-label="Client / Pseudonym">{{ item.client }}</td>
 <td class="serif-td" data-label="Contact">{{ item.client_email }}</td>
-<td class="serif-td" data-label="Scheduled Date &amp; Time">{{ item.display_date }} · {{ item.time }}<small class="table-subline">{{ item.session_type }}</small></td>
+<td class="serif-td" data-label="Scheduled Date &amp; Time">{{ item.display_date }} · {{ item.time }} PHT<small class="table-subline">{{ item.session_type }}</small></td>
 <td data-label="Status">
 <span class="status-badge status-{{ item.status|lower }}">{{ item.status }}</span>
 </td>

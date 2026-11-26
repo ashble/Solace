@@ -1,5 +1,3 @@
-from datetime import date
-
 from flask import Blueprint, redirect, render_template, request, url_for
 
 from auth_helpers import account_display, account_required, current_user
@@ -7,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 
 from database import database_status
+import appointment_times
 from appointment_times import TIME_SLOTS, appointment_summary
 from extensions import db
 from models.account import Appointment
@@ -70,7 +69,7 @@ def client_schedule():
         "schedule.html", role="client", active_tab="schedule",
         user=account_display(account, saved_profile(account)["name"]),
         therapists=listed_therapists(), preferred_therapist=request.args.get("therapist", type=int),
-        time_slots=TIME_SLOTS, earliest_date=date.today().isoformat(), appointments=appointments,
+        time_slots=TIME_SLOTS, earliest_date=appointment_times.booking_now().date().isoformat(), appointments=appointments,
     )
 
 

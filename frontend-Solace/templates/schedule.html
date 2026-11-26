@@ -35,7 +35,7 @@
       </select>
     </label>
   </div>
-  <p class="welcome-subtitle">Requested times are subject to confirmation.</p>
+  <p class="welcome-subtitle">Request times use Philippine time (PHT) and are subject to confirmation.</p>
   <button type="submit" class="request-appointment-btn" disabled>Request Appointment</button>
   <p id="appointment-request-status" class="appointment-request-status" role="status"></p>
   <noscript><p>Enable JavaScript to submit an appointment request.</p></noscript>
@@ -49,7 +49,7 @@
   {% if appointments %}
   <ul>
     {% for appointment in appointments %}
-    <li data-appointment-id="{{ appointment.id }}">{{ appointment.therapist }} · {{ appointment.display_date }} at {{ appointment.time }} · {{ appointment.status }}</li>
+    <li data-appointment-id="{{ appointment.id }}">{{ appointment.therapist }} · {{ appointment.display_date }} at {{ appointment.time }} PHT · {{ appointment.status }}</li>
     {% endfor %}
   </ul>
   {% else %}

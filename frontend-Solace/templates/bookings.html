@@ -80,7 +80,7 @@
 <tr data-appointment-id="{{ item.id }}" data-status="{{ item.status }}" data-schedule="{{ item.sort_key }}" data-search="{{ item.client|lower }} {{ item.client_email|lower }}">
 <td class="serif-td font-medium" data-label="User / Client">{{ item.client }}</td>
 <td class="serif-td" data-label="Contact">{{ item.client_email }}</td>
-<td class="serif-td" data-label="Session &amp; Requested Schedule">{{ item.display_date }} · {{ item.time }}<small class="table-subline">{{ item.session_type }}</small></td>
+<td class="serif-td" data-label="Session &amp; Requested Schedule">{{ item.display_date }} · {{ item.time }} PHT<small class="table-subline">{{ item.session_type }}</small></td>
 <td data-label="Status">
 <span class="status-badge status-{{ item.status|lower }}">{{ item.status }}</span>
 </td>
