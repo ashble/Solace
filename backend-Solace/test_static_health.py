@@ -16,7 +16,7 @@ TEST_CONFIG = {
     "SECRET_KEY": "synthetic-test-secret",
     "SQLALCHEMY_DATABASE_URI": "sqlite://",
 }
-REVISION = "0001_active_schema"
+REVISION = "0002_auth_attempt_buckets"
 
 
 class StaticAssetTests(unittest.TestCase):

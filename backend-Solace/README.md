@@ -28,3 +28,43 @@ For Render, build and start from the repository root.
 python -m pip install -r backend-Solace/requirements.txt
 gunicorn --chdir backend-Solace --bind "0.0.0.0:$PORT" app:app
 ```
+
+## Public release configuration
+
+Select Python 3.12 for the Render build. Keep the repository root selected and
+both project directories available. Use the platform-provided `PORT`, set
+`SOLACE_ENV` to production, and configure `SECRET_KEY` and `DATABASE_URL` in the
+service's secret environment. Keep Flask debugging disabled. Verify HTTPS and the
+Secure, HttpOnly, SameSite=Lax session cookie on the intended domain.
+
+Apply `0002_auth_attempt_buckets` through a separately approved migration run
+using the direct Neon endpoint and a migration owner. The web process does not
+migrate. Its runtime role needs database CONNECT, schema USAGE, SELECT on
+`alembic_version`, SELECT/INSERT/UPDATE on the application tables and on
+`auth_attempt_buckets`, and USAGE on the two application identity sequences.
+The limiter needs no identity sequence or DELETE grant. Verify these grants and
+`/health/ready` before routing traffic. Keep the legacy SQLite artifacts local
+and outside deployable source. Removing them from the current tree leaves older
+Git history intact.
+
+Login permits 15 attempts per source bucket and 300 service-wide per five-minute
+window. Registration permits eight per source bucket and 100 service-wide.
+Each CSRF-valid POST consumes an attempt, including successful and invalid
+submissions. An exhausted window returns 429 with Retry-After. Counts live in
+PostgreSQL and are shared across processes. The database clock sets the window
+and atomic reservations enforce both limits. Expired counts are overwritten on
+reuse. The key space allows at most 131,074 rows, with no raw addresses,
+credentials, or email addresses stored. Source limits can be shared by NAT
+users, IPv6 /64 prefixes, or hash collisions. Fixed windows can allow bursts at
+the boundary, and a burst can temporarily exhaust the service-wide budget.
+
+By default the limiter uses the socket peer address and ignores forwarded
+headers. If Render proxies traffic, verify the actual ingress topology and
+client address behavior before opening the site. Set
+`SOLACE_AUTH_TRUSTED_PROXIES` only to verified immediate proxy IPs (a comma-separated
+list) if the proxy appends the verified source address as the rightmost
+`X-Forwarded-For` value or replaces the header with it. Keep that setting empty
+if this guarantee or stable peer addresses are unavailable. In that case
+proxied clients may share one source bucket. Validate source separation and
+spoof resistance at the ingress before public launch. This setting affects
+rate limiting only and grants no access to protected pages.

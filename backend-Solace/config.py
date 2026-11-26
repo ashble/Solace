@@ -1,3 +1,4 @@
+import ipaddress
 import os
 import secrets
 
@@ -37,6 +38,15 @@ def database_config():
     except (ArgumentError, ValueError, TypeError):
         raise RuntimeError("DATABASE_URL must be a valid PostgreSQL URL with a database name.") from None
 
+    try:
+        trusted_proxies = frozenset(
+            ipaddress.ip_address(address.strip())
+            for address in os.getenv("SOLACE_AUTH_TRUSTED_PROXIES", "").split(",")
+            if address.strip()
+        )
+    except ValueError:
+        raise RuntimeError("SOLACE_AUTH_TRUSTED_PROXIES must contain only proxy IP addresses.") from None
+
     return {
         "SQLALCHEMY_DATABASE_URI": url,
         "SQLALCHEMY_ENGINE_OPTIONS": {
@@ -50,4 +60,5 @@ def database_config():
         },
         "SECRET_KEY": secret or secrets.token_hex(32),
         "SESSION_COOKIE_SECURE": production,
+        "AUTH_TRUSTED_PROXIES": trusted_proxies,
     }

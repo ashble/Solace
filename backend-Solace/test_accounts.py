@@ -337,14 +337,18 @@ class AccountTests(unittest.TestCase):
     def test_profile_isolation_and_server_controlled_fields(self):
         self.prepare_fixture()
         self.add_account("First Account", "first@example.invalid", "client")
-        self.add_account("Second Account", "second@example.invalid", "client")
+        second_id = self.add_account("Second Account", "second@example.invalid", "client")
         second = self.app.test_client()
         self.sign_in(self.browser, "first@example.invalid")
         self.sign_in(second, "second@example.invalid")
         headers = self.session_headers(self.browser, "/profile")
         self.assertEqual(self.browser.put("/api/profile/client", json={"name": "Spoofed"}).status_code, 403)
         self.assertEqual(self.browser.put("/api/profile/admin", headers=headers, json={"name": "Spoofed"}).status_code, 403)
-        for field in ("user_id", "email", "role", "status", "access_level"):
+        spoof = self.browser.put("/api/profile/client", headers=headers, json={
+            "user_id": second_id, "name": "Spoofed",
+        })
+        self.assertEqual((spoof.status_code, spoof.json), (400, {"error": "One or more profile fields cannot be edited."}))
+        for field in ("email", "role", "status", "access_level"):
             self.assertEqual(self.browser.put("/api/profile/client", headers=headers, json={field: "Spoofed"}).status_code, 400)
         result = self.browser.put("/api/profile/client", headers=headers, json={"name": "Edited First"})
         self.assertEqual(result.status_code, 200)
@@ -403,7 +407,7 @@ class AccountTests(unittest.TestCase):
         self.assertIn(f'{created.json["therapist"]} · {created.json["display_date"]} at 10:00 AM PHT · Pending', persisted)
 
         self.assertIn(b"10:00 AM", self.browser.get("/schedule").data)
-        self.assertNotIn("10:00 AM Â· Pending".encode(), other_client.get("/schedule").data)
+        self.assertNotIn(f'data-appointment-id="{appointment_id}"'.encode(), other_client.get("/schedule").data)
         self.assertIn(b"Booking Client", therapist.get("/therapist/bookings").data)
         self.assertNotIn(b"Booking Client", other_therapist.get("/therapist/appointments").data)
         other_client_headers = self.session_headers(other_client, "/schedule")
@@ -414,7 +418,16 @@ class AccountTests(unittest.TestCase):
         other_headers = self.session_headers(other_therapist, "/therapist/bookings")
         self.assertEqual(self.browser.patch(api, headers=headers, json={"status": "Confirmed", "expected_status": "Pending"}).status_code, 403)
         self.assertEqual(therapist.patch(api, json={"status": "Confirmed", "expected_status": "Pending"}).status_code, 403)
-        self.assertEqual(other_therapist.patch(api, headers=other_headers, json={"status": "Confirmed", "expected_status": "Pending"}).status_code, 404)
+        for status in ("Confirmed", "Cancelled", "Completed"):
+            with self.subTest(foreign_pending_decision=status):
+                response = other_therapist.patch(api, headers=other_headers, json={
+                    "status": status, "expected_status": "Pending",
+                })
+                self.assertEqual((response.status_code, response.json), (404, {"error": "Appointment not found."}))
+        denied = other_client.patch(api, headers=other_client_headers, json={
+            "status": "Cancelled", "expected_status": "Pending",
+        })
+        self.assertEqual((denied.status_code, denied.json), (403, {"error": "You do not have access to this action."}))
         self.assertEqual(therapist.patch(api, headers=therapist_headers, json={"status": "Completed", "expected_status": "Pending"}).status_code, 409)
         for invalid in ({}, {"expected_status": "unknown"}, {"expected_status": ["Pending"]}):
             response = therapist.patch(api, headers=therapist_headers, json={"status": "Confirmed", **invalid})
@@ -423,6 +436,12 @@ class AccountTests(unittest.TestCase):
             "status": "Confirmed", "expected_status": "Pending",
         })
         self.assertEqual(decision.status_code, 200)
+        for status in ("Cancelled", "Completed"):
+            with self.subTest(foreign_confirmed_decision=status):
+                response = other_therapist.patch(api, headers=other_headers, json={
+                    "status": status, "expected_status": "Confirmed",
+                })
+                self.assertEqual((response.status_code, response.json), (404, {"error": "Appointment not found."}))
         self.assertEqual(decision.json["evaluated_at"], clock.return_value.timestamp())
         self.assertIn(b"10:00 AM", therapist.get("/therapist").data)
         self.assertIn(b"Confirmed", self.browser.get("/schedule").data)

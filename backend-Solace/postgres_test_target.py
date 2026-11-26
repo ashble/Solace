@@ -81,8 +81,8 @@ def verify_test_connection(connection, url):
     if any(facts[6:]):
         raise TestTargetError("The runtime role is privileged or the cluster contains rehearsal.")
     versions = connection.execute(text("SELECT version_num FROM public.alembic_version")).scalars().all()
-    if versions != ["0001_active_schema"]:
-        raise TestTargetError("The test database must be at revision 0001_active_schema.")
+    if versions != ["0002_auth_attempt_buckets"]:
+        raise TestTargetError("The test database must be at revision 0002_auth_attempt_buckets.")
 
 
 def create_live_test_app(environment):

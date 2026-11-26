@@ -7,6 +7,11 @@ __pycache__/
 *.pyc
 *.pyo
 
+# Local database files and SQLite sidecars
+/backend-Solace/solace.db
+/backend-Solace/solace.db-*
+/solace.db.backup
+
 # Environment variables
 .env
 .env.*

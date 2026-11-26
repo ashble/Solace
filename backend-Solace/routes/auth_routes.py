@@ -7,6 +7,7 @@ from flask.cli import with_appcontext
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from auth_helpers import DASHBOARDS, csrf_required
+from auth_limits import retry_after
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
@@ -47,12 +48,23 @@ def create_account(name, email, password, role, status):
     return True
 
 
+def rate_limit_response(action):
+    delay = retry_after(action)
+    if delay is not None:
+        return render_template(
+            f"{action}.html", error="Too many attempts. Please wait a few minutes and try again.",
+        ), 429, {"Retry-After": str(delay)}
+    return None
+
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 @csrf_required
 def login():
     if request.method == "GET":
         return render_template("login.html")
+    limited = rate_limit_response("login")
+    if limited is not None:
+        return limited
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
     account = db.session.scalar(select(User).where(func.lower(User.email) == email))
@@ -73,6 +85,9 @@ def login():
 def register():
     if request.method == "GET":
         return render_template("register.html")
+    limited = rate_limit_response("register")
+    if limited is not None:
+        return limited
     name = request.form.get("name", "").strip()
     email = request.form.get("email", "").strip().lower()
     role = request.form.get("role", "")

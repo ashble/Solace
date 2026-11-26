@@ -82,7 +82,7 @@ class TargetPreflightTests(unittest.TestCase):
 
     def test_read_only_preflight_accepts_only_matching_runtime_identity(self):
         url = validate_test_url(APPROVED)
-        connection = self.connection(self.baseline, ["0001_active_schema"])
+        connection = self.connection(self.baseline, ["0002_auth_attempt_buckets"])
         verify_test_connection(connection, url)
         self.assertEqual(connection.method_calls[0].args, ("SET TRANSACTION READ ONLY",))
         self.assertEqual(connection.execute.call_count, 2)
@@ -93,7 +93,7 @@ class TargetPreflightTests(unittest.TestCase):
             with self.subTest(field=index):
                 facts = list(self.baseline)
                 facts[index] = replacement
-                connection = self.connection(tuple(facts), ["0001_active_schema"])
+                connection = self.connection(tuple(facts), ["0002_auth_attempt_buckets"])
                 with self.assertRaises(TestTargetError):
                     verify_test_connection(connection, url)
                 self.assertEqual(connection.execute.call_count, 1)
