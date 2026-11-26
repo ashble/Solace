@@ -2,14 +2,14 @@ import re
 import secrets
 
 import click
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 from flask.cli import with_appcontext
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from auth_helpers import DASHBOARDS, csrf_required
 from auth_limits import retry_after
 from sqlalchemy import func, select
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError, TimeoutError
 
 from database import database_status, unique_conflict
 from extensions import db
@@ -49,7 +49,24 @@ def create_account(name, email, password, role, status):
 
 
 def rate_limit_response(action):
-    delay = retry_after(action)
+    try:
+        delay = retry_after(action)
+    except (DBAPIError, TimeoutError) as error:
+        # Pool exhaustion is not a DBAPI error. Psycopg normally exposes
+        # statement cancellation and lock timeout as OperationalError.
+        transient = isinstance(error, (OperationalError, TimeoutError))
+        if isinstance(error, DBAPIError):
+            state = getattr(error.orig, "sqlstate", "")
+            transient = (transient or error.connection_invalidated
+                         or state in {"57014", "55P03"} or (state or "").startswith("08"))
+        if not transient:
+            current_app.logger.error("Authentication limiter database operation failed unexpectedly.")
+            raise
+        current_app.logger.warning("Authentication limiter database temporarily unavailable.")
+        return render_template(
+            "account-unavailable.html",
+            error="Sign-in and registration are temporarily unavailable. Please try again in a moment.",
+        ), 503
     if delay is not None:
         return render_template(
             f"{action}.html", error="Too many attempts. Please wait a few minutes and try again.",

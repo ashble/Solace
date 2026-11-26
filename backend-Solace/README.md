@@ -58,6 +58,14 @@ credentials, or email addresses stored. Source limits can be shared by NAT
 users, IPv6 /64 prefixes, or hash collisions. Fixed windows can allow bursts at
 the boundary, and a burst can temporarily exhaust the service-wide budget.
 
+The PostgreSQL reservation transaction uses a fixed two-second statement
+timeout and one-second lock timeout. The settings apply to the limiter
+connection for that transaction only. Known transient database failures,
+including a timeout obtaining a connection from the pool, stop authentication
+and return a generic HTTP 503. A full rate-limit bucket still returns 429.
+The timeouts are initial values for a small site. Verify actual PostgreSQL
+contention, timeout behavior, and connection recovery in an isolated rehearsal.
+
 By default the limiter uses the socket peer address and ignores forwarded
 headers. If Render proxies traffic, verify the actual ingress topology and
 client address behavior before opening the site. Set

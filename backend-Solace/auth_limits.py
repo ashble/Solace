@@ -68,8 +68,12 @@ def retry_after(action):
                          request_source().encode("ascii"), hashlib.sha256)
     source_bucket = action_index * SOURCE_BUCKETS + int.from_bytes(digest[:2], "big")
     with db.engine.connect() as connection, connection.begin() as transaction:
-        now = (connection.scalar(text("SELECT EXTRACT(EPOCH FROM clock_timestamp())"))
-               if connection.dialect.name == "postgresql" else time())
+        if connection.dialect.name == "postgresql":
+            connection.exec_driver_sql("SET LOCAL statement_timeout = '2s'")
+            connection.exec_driver_sql("SET LOCAL lock_timeout = '1s'")
+            now = connection.scalar(text("SELECT EXTRACT(EPOCH FROM clock_timestamp())"))
+        else:
+            now = time()
         window, elapsed = divmod(int(now), WINDOW_SECONDS)
         for bucket, limit in ((source_bucket, source_limit), (-1 - action_index, global_limit)):
             if connection.scalar(_RESERVE, {"bucket": bucket, "window": window, "limit": limit}) is None:
