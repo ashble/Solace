@@ -324,6 +324,7 @@ from routes.report_routes import report_bp
 from routes.auth_routes import auth_bp
 from routes.booking_routes import booking_bp, legacy_booking_bp
 from routes.chat_routes import chat_bp
+from routes.availability_routes import availability_bp
 from models import Appointment, Report, ReportAttachment, User, TherapistVerification
 
 app.register_blueprint(client_bp)
@@ -334,6 +335,7 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(booking_bp)
 app.register_blueprint(legacy_booking_bp)
 app.register_blueprint(chat_bp)
+app.register_blueprint(availability_bp)
 
 
 def migrate_booking_rows():

@@ -58,6 +58,22 @@ The `therapists` array is empty when no profiles meet those conditions.
 
 Bookings now use the existing `appointments` table as the single source of truth. Relational user IDs and an ISO 8601 `scheduled_at` value live alongside the legacy display columns so the current therapist dashboards can continue to render the same records. Existing `booking_appointments` rows are copied once into `appointments`; the old table is retained as an archive. Status values are `pending`, `confirmed`, `cancelled`, or `completed` in the JSON API (stored title-cased for compatibility with current pages).
 
+### Therapist availability
+
+Therapists can publish recurring weekly time windows in Asia/Manila local time. Weekdays use `0` for Monday through `6` for Sunday. Windows cannot cross midnight or overlap another window on the same weekday. An empty `windows` array clears the therapist's published schedule.
+
+#### `GET /api/therapists/me/availability` — Therapist session required
+
+Returns the current therapist's weekly schedule as `{"windows":[{"weekday":0,"start_time":"09:00","end_time":"12:00"}]}`.
+
+#### `PUT /api/therapists/me/availability` — Therapist session and CSRF required
+
+Replaces the current therapist's schedule. Request: `{"windows":[{"weekday":0,"start_time":"09:00","end_time":"12:00"}]}`. Times must use `HH:MM` 24-hour format.
+
+#### `GET /api/therapists/{therapist_id}/availability?date=YYYY-MM-DD&duration_minutes=50`
+
+Public endpoint returning ISO 8601 Asia/Manila start times every 30 minutes that fit the therapist's windows, are in the future, and do not overlap pending or confirmed bookings. `duration_minutes` defaults to 50 and must be from 15 through 240. Response: `{"date":"2026-12-01","timezone":"Asia/Manila","availability_configured":true,"duration_minutes":50,"slots":["2026-12-01T09:00:00+08:00"]}`. If the therapist has not configured any windows, the response has `availability_configured:false` and an empty `slots` list.
+
 ### `GET /api/bookings` — Session required
 
 Returns bookings for the current user. A client sees bookings where they are the client; other active roles are queried as the therapist side.
@@ -93,7 +109,7 @@ Creates a pending booking. The therapist must be an active therapist with a list
 }
 ```
 
-`therapist_id` and `scheduled_at` are required. `scheduled_at` must be ISO 8601. `duration_minutes` defaults to `50` and must be from `15` through `240`. `session_type` defaults to `online` and is truncated to 20 characters; `notes` defaults to an empty string and is truncated to 2,000 characters.
+`therapist_id` and `scheduled_at` are required. `scheduled_at` must be a future ISO 8601 time; timezone-free values are treated as Asia/Manila local time. `duration_minutes` defaults to `50` and must be from `15` through `240`. The therapist must have published a weekly schedule and the requested appointment must fit within one of that day's windows. `session_type` defaults to `Online consultation` and is truncated to 80 characters; `notes` defaults to an empty string and is truncated to 2,000 characters. A pending or confirmed booking that overlaps another appointment for the same client or therapist returns `409` with a message to choose another time.
 
 **Response `201`**: `{"booking":{...booking fields...}}`.
 
@@ -205,7 +221,7 @@ Requires `{"reason":"Reason for rejection"}`. Rejects a pending application, rec
 
 ## Error responses
 
-Most JSON endpoints use `{"error":"..."}` for application errors. Common status codes are `400` for invalid input/state, `401` for missing active session on protected endpoints, `403` for role/ownership denial or invalid CSRF token, `404` for a missing resource, and `409` for a verification that is no longer pending. Conversation message access intentionally returns `404` when the conversation does not exist or the user is not a participant.
+Most JSON endpoints use `{"error":"..."}` for application errors. Common status codes are `400` for invalid input/state or a past booking time, `401` for missing active session on protected endpoints, `403` for role/ownership denial or invalid CSRF token, `404` for a missing resource, and `409` for an overlapping booking or a verification that is no longer pending. Conversation message access intentionally returns `404` when the conversation does not exist or the user is not a participant.
 
 ## Known frontend integration gaps
 
@@ -215,4 +231,5 @@ Most JSON endpoints use `{"error":"..."}` for application errors. Common status 
 - Therapist verification and the admin user list now read database records rather than demo rows. Therapist approval/rejection updates verification, user, and profile state.
 - Profile data is stored per account. Users can update only their own profile, and admin screens/actions require an active admin session.
 - Booking is connected from therapist search through the schedule form. The chat endpoints are available, but `/chats` is not yet an interactive chat UI.
+- The booking API now rejects past appointment times and overlaps with pending or confirmed appointments for the same client or therapist. The schedule page shows the API's validation message.
 - The current therapist registration flow does not upload verification documents, so the review screen reports when a credential document is not attached.

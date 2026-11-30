@@ -193,6 +193,7 @@
 
             <div class="summary-action-col">
               <button class="request-appointment-btn" id="requestAppointment">Request Appointment</button>
+              <p class="booking-error" id="bookingError" role="alert" hidden></p>
             </div>
           </div>
         </div>
@@ -219,17 +220,33 @@
       document.getElementById('selectedTime').textContent = chosenTime;
     }));
     document.getElementById('requestAppointment').addEventListener('click', async (event) => {
-      const button = event.currentTarget; button.disabled = true;
-      const csrfResponse = await fetch('/api/csrf', {credentials:'same-origin'});
-      const csrf = await csrfResponse.json();
-      const [clock, meridiem] = chosenTime.split(' ');
-      let [hours, minutes] = clock.split(':').map(Number);
-      if (meridiem === 'PM' && hours !== 12) hours += 12;
-      if (meridiem === 'AM' && hours === 12) hours = 0;
-      const scheduledAt = `${chosenDate}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
-      const response = await fetch('/api/bookings', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json', 'X-CSRF-Token':csrf.csrf_token}, body:JSON.stringify({therapist_id:Number(document.body.dataset.therapistId), scheduled_at:scheduledAt, session_type:'Online consultation'})});
-      if (response.ok) { button.textContent = 'Request sent'; button.closest('.summary-action-col').insertAdjacentHTML('beforeend', '<p class="booking-confirmation">Your request is waiting for therapist approval.</p>'); }
-      else { button.disabled = false; button.textContent = 'Try again'; }
+      const button = event.currentTarget;
+      const errorMessage = document.getElementById('bookingError');
+      button.disabled = true;
+      errorMessage.hidden = true;
+      try {
+        const csrfResponse = await fetch('/api/csrf', {credentials:'same-origin'});
+        const csrf = await csrfResponse.json();
+        if (!csrfResponse.ok || !csrf.csrf_token) throw new Error('Could not prepare the booking request. Please try again.');
+        const [clock, meridiem] = chosenTime.split(' ');
+        let [hours, minutes] = clock.split(':').map(Number);
+        if (meridiem === 'PM' && hours !== 12) hours += 12;
+        if (meridiem === 'AM' && hours === 12) hours = 0;
+        const scheduledAt = `${chosenDate}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
+        const response = await fetch('/api/bookings', {
+          method:'POST', credentials:'same-origin',
+          headers:{'Content-Type':'application/json', 'X-CSRF-Token':csrf.csrf_token},
+          body:JSON.stringify({therapist_id:Number(document.body.dataset.therapistId), scheduled_at:scheduledAt, session_type:'Online consultation'})
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not request this appointment. Please try again.');
+        button.textContent = 'Request sent';
+        button.closest('.summary-action-col').insertAdjacentHTML('beforeend', '<p class="booking-confirmation">Your request is waiting for therapist approval.</p>');
+      } catch (error) {
+        errorMessage.textContent = error.message || 'Could not request this appointment. Please try again.';
+        errorMessage.hidden = false;
+        button.disabled = false;
+      }
     });
   </script>
 </body>

@@ -1,18 +1,36 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from flask import Blueprint, jsonify, request
+from sqlalchemy import or_
 from extensions import db
-from models import Appointment, TherapistProfile, User
+from models import Appointment, TherapistAvailability, TherapistProfile, User
 from auth_helpers import current_user, csrf_required, role_required
 
 booking_bp = Blueprint("booking", __name__, url_prefix="/api/bookings")
 legacy_booking_bp = Blueprint("legacy_booking", __name__)
+# Asia/Manila uses UTC+08:00 and does not observe daylight saving time. Using
+# a fixed offset avoids requiring the optional Windows tzdata package.
+MANILA_TIME = timezone(timedelta(hours=8), "Asia/Manila")
+
+
+def as_utc(value):
+    """Parse stored or submitted ISO times; treat timezone-free values as Manila time."""
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=MANILA_TIME)
+    return parsed.astimezone(timezone.utc)
+
+
+def appointment_start_utc(item):
+    if item.scheduled_at:
+        return as_utc(item.scheduled_at)
+    return as_utc(datetime.strptime(f"{item.date} {item.time}", "%Y-%m-%d %I:%M %p").isoformat())
 
 
 def serialize(item):
     scheduled_at = item.scheduled_at
     if not scheduled_at:
         try:
-            scheduled_at = datetime.strptime(f"{item.date} {item.time}", "%Y-%m-%d %I:%M %p").isoformat()
+            scheduled_at = as_utc(datetime.strptime(f"{item.date} {item.time}", "%Y-%m-%d %I:%M %p").isoformat()).isoformat()
         except ValueError:
             scheduled_at = None
     return {"id": item.id, "client_id": item.client_id, "therapist_id": item.therapist_id,
@@ -38,20 +56,58 @@ def create_booking():
     payload = request.get_json(silent=True) or {}
     try:
         therapist_id = int(payload.get("therapist_id"))
-        scheduled_at = datetime.fromisoformat(str(payload.get("scheduled_at", "")).replace("Z", "+00:00"))
+        requested_time = as_utc(payload.get("scheduled_at", ""))
         duration = int(payload.get("duration_minutes", 50))
     except (TypeError, ValueError):
         return jsonify(error="A therapist_id and ISO 8601 scheduled_at are required."), 400
     if duration < 15 or duration > 240:
         return jsonify(error="Duration must be between 15 and 240 minutes."), 400
+    if requested_time <= datetime.now(timezone.utc):
+        return jsonify(error="Choose a future appointment time."), 400
     therapist = db.session.get(User, therapist_id)
     if not therapist or therapist.role != "therapist" or therapist.status != "active" or not TherapistProfile.query.filter_by(user_id=therapist_id, is_listed=True).first():
         return jsonify(error="Therapist is unavailable."), 404
+
+    scheduled_local = requested_time.astimezone(MANILA_TIME)
+    windows = TherapistAvailability.query.filter_by(
+        therapist_id=therapist.id, weekday=scheduled_local.weekday()
+    ).all()
+    if not TherapistAvailability.query.filter_by(therapist_id=therapist.id).first():
+        return jsonify(error="This therapist has not published availability yet."), 409
+    fits_window = False
+    for window in windows:
+        window_start = datetime.strptime(window.start_time, "%H:%M").time()
+        window_end = datetime.strptime(window.end_time, "%H:%M").time()
+        if scheduled_local.time() >= window_start and scheduled_local.time() < window_end:
+            fits_window = scheduled_local + timedelta(minutes=duration) <= scheduled_local.replace(
+                hour=window_end.hour, minute=window_end.minute, second=0, microsecond=0
+            )
+            if fits_window:
+                break
+    if not fits_window:
+        return jsonify(error="The requested time is outside the therapist's published availability."), 409
+
+    requested_end = requested_time + timedelta(minutes=duration)
+    existing_items = Appointment.query.filter(
+        or_(Appointment.client_id == user.id, Appointment.therapist_id == therapist.id),
+        db.func.lower(Appointment.status).in_(["pending", "confirmed"]),
+    ).all()
+    for existing in existing_items:
+        try:
+            existing_start = appointment_start_utc(existing)
+        except (TypeError, ValueError):
+            continue
+        existing_end = existing_start + timedelta(minutes=existing.duration_minutes or 50)
+        if requested_time < existing_end and requested_end > existing_start:
+            if existing.therapist_id == therapist.id:
+                return jsonify(error="The therapist already has an appointment during that time. Choose another time."), 409
+            return jsonify(error="You already have an appointment during that time. Choose another time."), 409
+
     item = Appointment(
         client_id=user.id, therapist_id=therapist.id, client_name=user.name,
         therapist_name=therapist.name, client_email=user.email,
-        date=scheduled_at.date().isoformat(), time=scheduled_at.strftime("%I:%M %p").lstrip("0"),
-        scheduled_at=scheduled_at.isoformat(), duration_minutes=duration, status="Pending",
+        date=scheduled_local.date().isoformat(), time=scheduled_local.strftime("%I:%M %p").lstrip("0"),
+        scheduled_at=requested_time.isoformat(), duration_minutes=duration, status="Pending",
         session_type=str(payload.get("session_type", "Online consultation"))[:80],
         notes=str(payload.get("notes", ""))[:2000],
     )

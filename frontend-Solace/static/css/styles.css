@@ -792,6 +792,7 @@ body.dashboard-body {
 .detail-label { font-size: 14px; font-weight: 600; color: #2F273A; }
 .detail-value { font-size: 12.5px; color: #796E85; }
 .request-appointment-btn { background-color: #BCA3D8; color: #2D2538; font-size: 14px; font-weight: 600; border: none; border-radius: 12px; padding: 12px 28px; cursor: pointer; }
+.booking-error { max-width: 260px; margin: 10px auto 0; color: #9B2C3A; font: 500 13px/1.45 var(--font-inter, Inter, sans-serif); }
 .summary-disclaimer { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11.5px; color: #8C8296; }
 
 /* Chat Component */
