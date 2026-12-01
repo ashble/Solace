@@ -1,0 +1,298 @@
+.search-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.search-input-wrap {
+  flex: 1;
+  min-width: 240px;
+  position: relative;
+}
+
+.search-input {
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--lav);
+  border-radius: 999px;
+  padding: 0 18px 0 42px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--plum);
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(74, 53, 96, 0.06);
+}
+
+.search-input::placeholder {
+  color: var(--muted);
+}
+
+.search-icon {
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.filter-select {
+  height: 44px;
+  background: #fff;
+  border: 1px solid var(--lav);
+  border-radius: 12px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--plum);
+  cursor: pointer;
+}
+
+.therapists-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.therapist-card-horizontal {
+  background: #fff;
+  border: 1px solid var(--lav);
+  border-radius: 16px;
+  padding: 20px 24px;
+  display: grid;
+  grid-template-columns: 92px 1fr 210px;
+  gap: 20px;
+  align-items: center;
+  box-shadow: 0 2px 10px rgba(74, 53, 96, 0.08);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.therapist-card-horizontal:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(74, 53, 96, 0.12);
+  border-color: var(--lav-deep);
+}
+
+.card-left-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.avatar-wrapper {
+  position: relative;
+  width: 76px;
+  height: 76px;
+}
+
+.therapist-avatar {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: var(--lav);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Playfair Display", serif;
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--plum);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(74, 53, 96, 0.14);
+}
+
+.status-dot {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #48c774;
+  border: 2.5px solid #fff;
+}
+
+.availability-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #1f6f4a;
+  background: #eaf7ee;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.card-center-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.therapist-name-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.therapist-name {
+  font-family: "Playfair Display", serif;
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--plum);
+}
+
+.therapist-credentials {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.specialty-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.specialty-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #f3ecfa;
+  color: var(--plum);
+}
+
+.therapist-quote {
+  font-size: 13px;
+  color: #5b4970;
+  line-height: 1.5;
+}
+
+.therapist-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.card-right-col {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  border-left: 1px solid #f0e8f7;
+  padding-left: 20px;
+}
+
+.next-slot-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--plum);
+  background: #f6f0fc;
+  border: 1px solid var(--lav);
+  padding: 7px 12px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.book-session-btn {
+  width: 100%;
+  height: 40px;
+  background: var(--plum);
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.book-session-btn:hover {
+  background: #3a284d;
+}
+
+.therapists-empty {
+  width: 100%;
+  min-height: 240px;
+  padding: 36px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: #fff;
+  border: 1px solid var(--lav);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(74, 53, 96, 0.08);
+}
+
+.therapists-empty[hidden] {
+  display: none;
+}
+
+.therapists-empty-icon {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 14px;
+  display: grid;
+  place-items: center;
+  color: var(--plum);
+  background: #f3ecfa;
+  border-radius: 16px;
+}
+
+.therapists-empty-icon svg {
+  width: 30px;
+  height: 30px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.therapists-empty-eyebrow {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.therapists-empty h2 {
+  font-family: "Playfair Display", serif;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--plum);
+}
+
+.therapists-empty-copy {
+  max-width: 380px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .therapist-card-horizontal {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .card-right-col {
+    border-left: none;
+    border-top: 1px solid #f0e8f7;
+    padding-left: 0;
+    padding-top: 14px;
+  }
+}

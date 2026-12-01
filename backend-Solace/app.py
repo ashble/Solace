@@ -54,6 +54,7 @@ DATABASE = os.path.join(CURRENT_DIR, "solace.db")
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL") or ("sqlite:///" + DATABASE.replace("\\", "/"))
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["REPORT_UPLOAD_FOLDER"] = os.path.join(CURRENT_DIR, "uploads", "reports")
+app.config["CREDENTIAL_UPLOAD_FOLDER"] = os.path.join(CURRENT_DIR, "uploads", "credentials")
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 db.init_app(app)
 
@@ -226,8 +227,8 @@ def saved_profile(role, user_id=None):
         return {**PROFILE_DEFAULTS[role], **data,
                 "name": user.name if user else PROFILE_DEFAULTS[role]["name"],
                 "email": user.email if user else PROFILE_DEFAULTS[role]["email"]}
-    with get_db() as db:
-        row = db.execute("SELECT data FROM profiles WHERE role = ?", (role,)).fetchone()
+    with get_db() as conn:
+        row = conn.execute("SELECT data FROM profiles WHERE role = ?", (role,)).fetchone()
     saved_data = json.loads(row["data"]) if row else {}
     return {**PROFILE_DEFAULTS[role], **saved_data}
 
@@ -275,8 +276,8 @@ def settings_page():
         "display_name": profile["name"],
         "role": "Administrator" if role == "admin" else role.capitalize(),
     }
-    return render_template(
-        "index.html",
+    return render_first_template(
+        ["settings.html", "index.html"],
         role=role,
         active_tab="settings",
         active_page="settings",
@@ -298,6 +299,10 @@ def update_profile(role):
     payload = request.get_json(silent=True) or {}
     profile = saved_profile(role, user_record.id)
     profile.update({k: v for k, v in payload.items() if k in PROFILE_DEFAULTS[role] and k not in {"email"}})
+    updated_name = str(payload.get("name", "")).strip()
+    if updated_name:
+        user_record.name = updated_name[:120]
+        profile["name"] = user_record.name
     from models import UserProfile
     account_profile = UserProfile.query.filter_by(user_id=user_record.id).first()
     if account_profile:

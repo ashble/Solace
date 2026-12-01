@@ -1,10 +1,17 @@
+import os
 from datetime import datetime
-from flask import Blueprint, abort, jsonify, render_template, request
+from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_from_directory
 from extensions import db
 from models import Report, TherapistVerification, User
-from auth_helpers import csrf_required, role_required
+from auth_helpers import csrf_required, current_user, role_required
 
 admin_bp = Blueprint("admin", __name__)
+
+
+def _admin_page_user():
+    record = current_user()
+    name = record.name if record else "Solace Administrator"
+    return {"name": name, "display_name": name, "role": "Administrator"}
 
 
 @admin_bp.route("/admin")
@@ -12,10 +19,11 @@ admin_bp = Blueprint("admin", __name__)
 @role_required("admin")
 def admin_dashboard():
     all_reports = Report.query.order_by(Report.created_at.desc()).all()
+    active_admins = User.query.filter_by(role="admin", status="active").count()
     stats = {
         "total_reports": len(all_reports),
         "urgent_reports": sum(1 for report in all_reports if (report.severity or "").lower() == "urgent"),
-        "admins_online": "—",
+        "admins_online": active_admins,
     }
     pending_verifications = [
         {"name": item.user.name if item.user else "Unknown therapist",
@@ -28,21 +36,52 @@ def admin_dashboard():
          "date": report.created_at.strftime("%B %d, %Y") if report.created_at else ""}
         for report in all_reports[:3]
     ]
-    user = {"name": "Solace Administrator", "display_name": "Solace Administrator", "role": "Administrator"}
     return render_template("admin-dashboard.html", role="admin", active_tab="dashboard",
-                           active_page="dashboard", user=user, stats=stats,
+                           active_page="dashboard", user=_admin_page_user(), stats=stats,
                            pending_verifications=pending_verifications, recent_reports=recent_reports)
 
 
+@admin_bp.route("/admin/users")
 @admin_bp.route("/admin/user-management")
 @role_required("admin")
 def admin_user_management():
     role_names = {"client": "Client", "therapist": "Therapist", "admin": "Administrator"}
-    users = [{"name": item.name, "email": item.email, "role": role_names.get(item.role, item.role.title()),
-              "status": item.status.title()}
-             for item in User.query.order_by(User.created_at.desc()).all()]
-    user = {"name": "Solace Administrator", "display_name": "Solace Administrator", "role": "Administrator"}
-    return render_template("admin-user-management.html", users=users, user=user, active_page="users")
+    users = []
+    for item in User.query.order_by(User.created_at.desc()).all():
+        verif_label = "Verified" if item.status == "active" else "Pending"
+        if item.role == "therapist" and item.therapist_verifications:
+            latest = sorted(item.therapist_verifications, key=lambda v: v.id, reverse=True)[0]
+            verif_map = {"approved": "Verified", "pending": "Pending", "rejected": "Rejected"}
+            verif_label = verif_map.get((latest.status or "").lower(), "Pending")
+        users.append({
+            "id": item.id,
+            "name": item.name,
+            "email": item.email,
+            "role": role_names.get(item.role, item.role.title()),
+            "status": item.status.title(),
+            "joined": item.created_at.strftime("%B %d, %Y") if item.created_at else "—",
+            "verif": verif_label,
+        })
+    return render_template("admin-user-management.html", role="admin", active_tab="users",
+                           users=users, user=_admin_page_user(), active_page="users")
+
+
+@admin_bp.patch("/admin/users/<int:user_id>/status")
+@role_required("admin")
+@csrf_required
+def admin_update_user_status(user_id):
+    target = db.session.get(User, user_id)
+    if target is None:
+        return jsonify(error="User not found."), 404
+    payload = request.get_json(silent=True) or {}
+    status = str(payload.get("status", "")).strip().lower()
+    if status not in {"active", "pending", "flagged", "suspended"}:
+        return jsonify(error="Invalid status."), 400
+    target.status = status
+    if target.role == "therapist" and target.therapist_profile:
+        target.therapist_profile.is_listed = status == "active"
+    db.session.commit()
+    return jsonify(id=target.id, status=target.status.title())
 
 
 @admin_bp.route("/admin/reports")
@@ -55,8 +94,8 @@ def admin_reports():
         "pending": sum(1 for report in reports if (report.status or "").lower() == "pending"),
         "resolved": sum(1 for report in reports if (report.status or "").lower() == "resolved"),
     }
-    user = {"name": "Solace Administrator", "display_name": "Solace Administrator", "role": "Administrator"}
-    return render_template("admin-reports.html", reports=reports, stats=stats, user=user, active_page="reports")
+    return render_template("admin-reports.html", role="admin", active_tab="reports",
+                           reports=reports, stats=stats, user=_admin_page_user(), active_page="reports")
 
 
 @admin_bp.patch("/admin/reports/<int:report_id>/status")
@@ -147,3 +186,15 @@ def admin_therapist_action(id):
             verification.user.therapist_profile.is_listed = False
     db.session.commit()
     return jsonify(id=verification.id, status=verification.status, user_status=verification.user.status)
+
+
+@admin_bp.get("/admin/therapist/document/<int:verification_id>/<path:filename>")
+@role_required("admin")
+def admin_therapist_document(verification_id, filename):
+    verification = db.session.get(TherapistVerification, verification_id)
+    if not verification or not verification.license_document_url:
+        abort(404)
+    stored_name = os.path.basename(verification.license_document_url)
+    if stored_name != filename:
+        abort(404)
+    return send_from_directory(current_app.config["CREDENTIAL_UPLOAD_FOLDER"], stored_name)

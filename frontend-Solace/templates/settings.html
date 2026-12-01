@@ -1,0 +1,127 @@
+{% extends "sidebar.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}">
+
+<h1>Settings</h1>
+<p class="sub">Manage your account preferences and privacy options</p>
+
+<section class="account-panel">
+  <form class="account-form" id="settingsForm" data-role="{{ role }}">
+    <div class="form-field">
+      <label for="settingsName">Display Name</label>
+      <input id="settingsName" type="text" name="name" value="{{ profile.name }}" required>
+    </div>
+
+    <div class="form-field">
+      <label for="settingsEmail">Account Email</label>
+      <input id="settingsEmail" type="email" value="{{ profile.email }}" disabled>
+    </div>
+
+    {% if role == 'client' %}
+    <div class="form-field">
+      <label for="settingsProfileType">Profile Mode</label>
+      <select id="settingsProfileType" name="profile_type">
+        <option value="Anonymous Profile" {{ 'selected' if profile.profile_type == 'Anonymous Profile' }}>Anonymous Profile</option>
+        <option value="Standard Profile" {{ 'selected' if profile.profile_type == 'Standard Profile' }}>Standard Profile</option>
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label for="settingsPrivacy">Privacy Visibility</label>
+      <select id="settingsPrivacy" name="privacy">
+        <option value="Anonymous to other users" {{ 'selected' if profile.privacy == 'Anonymous to other users' }}>Anonymous to other users</option>
+        <option value="Visible to assigned therapists" {{ 'selected' if profile.privacy == 'Visible to assigned therapists' }}>Visible to assigned therapists</option>
+        <option value="Private" {{ 'selected' if profile.privacy == 'Private' }}>Private</option>
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label for="settingsTimezone">Timezone</label>
+      <select id="settingsTimezone" name="timezone">
+        <option value="Asia/Manila" {{ 'selected' if profile.timezone == 'Asia/Manila' }}>Asia/Manila (UTC+8)</option>
+        <option value="Asia/Singapore" {{ 'selected' if profile.timezone == 'Asia/Singapore' }}>Asia/Singapore (UTC+8)</option>
+        <option value="UTC" {{ 'selected' if profile.timezone == 'UTC' }}>UTC</option>
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label for="settingsContact">Preferred Contact</label>
+      <select id="settingsContact" name="contact_preference">
+        <option value="Email" {{ 'selected' if profile.contact_preference == 'Email' }}>Email</option>
+        <option value="In-app Messages" {{ 'selected' if profile.contact_preference == 'In-app Messages' }}>In-app Messages</option>
+      </select>
+    </div>
+    {% elif role == 'therapist' %}
+    <div class="form-field">
+      <label for="settingsAvailability">Availability Summary</label>
+      <input id="settingsAvailability" type="text" name="availability" value="{{ profile.availability }}">
+    </div>
+
+    <div class="form-field">
+      <label for="settingsFormat">Session Format</label>
+      <select id="settingsFormat" name="session_format">
+        <option value="Online and in person" {{ 'selected' if profile.session_format == 'Online and in person' }}>Online and in person</option>
+        <option value="Online only" {{ 'selected' if profile.session_format == 'Online only' }}>Online only</option>
+        <option value="In person only" {{ 'selected' if profile.session_format == 'In person only' }}>In person only</option>
+      </select>
+    </div>
+    {% else %}
+    <div class="form-field">
+      <label for="settingsDepartment">Department</label>
+      <input id="settingsDepartment" type="text" name="department" value="{{ profile.department }}">
+    </div>
+
+    <div class="form-field">
+      <label for="settingsSecurity">Security Status</label>
+      <input id="settingsSecurity" type="text" name="security_status" value="{{ profile.security_status }}">
+    </div>
+    {% endif %}
+
+    <div class="form-actions">
+      <span class="save-notice" id="settingsNotice" aria-live="polite"></span>
+      <button type="submit" class="btn-plum">Save Settings</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+
+{% block js %}
+<script>
+(function () {
+  const form = document.getElementById('settingsForm');
+  const notice = document.getElementById('settingsNotice');
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    notice.textContent = '';
+    notice.classList.remove('is-error');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const csrfRes = await fetch('/api/csrf', { credentials: 'same-origin' });
+      const csrf = await csrfRes.json();
+      if (!csrfRes.ok || !csrf.csrf_token) throw new Error('Could not prepare request.');
+
+      const res = await fetch(`/api/profile/${form.dataset.role}`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf.csrf_token },
+        body: JSON.stringify(Object.fromEntries(new FormData(form)))
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save settings.');
+
+      notice.textContent = 'Settings saved.';
+    } catch (err) {
+      notice.textContent = err.message || 'Could not save settings.';
+      notice.classList.add('is-error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

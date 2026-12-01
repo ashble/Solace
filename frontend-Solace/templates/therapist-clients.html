@@ -1,0 +1,39 @@
+{% extends "sidebar.html" %}
+{% block title %}My Clients{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/therapist-pages.css') }}">
+
+<h1>My Clients</h1>
+<p class="sub">Clients who have scheduled sessions with you</p>
+
+<section class="table-panel">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Client Name</th>
+          <th>Email</th>
+          <th>Total Sessions</th>
+          <th>Latest Schedule</th>
+          <th>Latest Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for client in clients %}
+        {% set st = client.latest_status|default('Pending') %}
+        <tr>
+          <td>{{ client.name }}</td>
+          <td>{{ client.email }}</td>
+          <td>{{ client.sessions }}</td>
+          <td>{{ client.latest_date }} · {{ client.latest_time }}</td>
+          <td><span class="status-pill status-{{ st|lower }}">{{ st }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:26px;">No clients yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

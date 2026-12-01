@@ -23,7 +23,7 @@ def _wants_json():
 
 
 def dashboard_url_for(role):
-    return {"client": "/client", "therapist": "/therapist", "admin": "/admin"}.get(role, "/login")
+    return {"client": "/client", "therapist": "/therapist", "admin": "/admin"}.get(role, "/")
 
 
 def login_required(view):
@@ -34,7 +34,7 @@ def login_required(view):
             session.clear()
             if _wants_json():
                 return jsonify(error="Authentication required."), 401
-            return redirect("/login")
+            return redirect("/")
         return view(*args, **kwargs)
     return wrapped
 
@@ -49,7 +49,7 @@ def role_required(*roles):
                 session.clear()
                 if _wants_json():
                     return jsonify(error="Authentication required."), 401
-                return redirect("/login")
+                return redirect("/")
             if user.role not in roles:
                 if _wants_json():
                     return jsonify(error="You do not have permission to perform this action."), 403

@@ -1,20 +1,60 @@
+from datetime import date
 from flask import Blueprint, render_template, redirect, jsonify, request, abort
 from auth_helpers import current_user, role_required
-from models import TherapistProfile, User
+from extensions import db
+from models import Appointment, TherapistProfile, User
 
 client_bp = Blueprint("client", __name__)
 
+def _client_page_user():
+    user_record = current_user()
+    if user_record and user_record.status == "active":
+        return {"id": user_record.id, "name": user_record.name, "display_name": user_record.name, "role": user_record.role.capitalize()}
+    return {"id": None, "name": "Guest", "display_name": "Guest", "role": "Client"}
+
+
 @client_bp.route("/client")
 def client_dashboard():
-    user = {"name": "Binibirocha", "display_name": "User, name", "role": "Client"}
+    from app import display_appointment_date
+    user_record = current_user()
+    upcoming = None
+    if user_record and user_record.status == "active" and user_record.role == "client":
+        next_item = (
+            Appointment.query
+            .filter(
+                Appointment.client_id == user_record.id,
+                db.func.lower(Appointment.status).in_(["pending", "confirmed"]),
+                Appointment.date >= date.today().isoformat(),
+            )
+            .order_by(Appointment.scheduled_at.asc())
+            .first()
+        )
+        if next_item:
+            upcoming = {
+                "display_date": display_appointment_date(next_item.date),
+                "time": next_item.time,
+                "therapist": next_item.therapist_name,
+            }
     return render_template(
-        "client-dashboard.html", role="client", active_tab="dashboard", active_page="dashboard", user=user)
+        "client-dashboard.html",
+        role="client",
+        active_tab="dashboard",
+        active_page="dashboard",
+        upcoming=upcoming,
+        user=_client_page_user(),
+    )
 
 @client_bp.route("/search-therapist")
 def search_therapist():
     therapists = listed_therapists()
-    user = {"name": "Binibirocha", "display_name": "User, name", "role": "Client"}
-    return render_template("search-therapist.html", therapists=therapists, user=user)
+    return render_template(
+        "search-therapist.html",
+        role="client",
+        active_tab="search",
+        active_page="search",
+        therapists=therapists,
+        user=_client_page_user(),
+    )
 
 
 def listed_therapists():

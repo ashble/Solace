@@ -18,31 +18,30 @@
 
       {% if role == 'client' %}
         <a href="/client" class="{{ 'active' if active_tab == 'dashboard' }}"><img class="nav-icon" src="{{ icons }}home.png" alt="">Dashboard</a>
-        <a href="/chats"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Messages</a>
-        <a href="/schedule"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Appointments</a>
-        <a href="/schedule"><img class="nav-icon" src="{{ icons }}session-history.png" alt="">Session History</a>
+        <a href="/search-therapist" class="{{ 'active' if active_tab == 'search' }}"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Find Therapist</a>
+        <a href="/chats" class="{{ 'active' if active_tab == 'messages' }}"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Messages</a>
+        <a href="/schedule" class="{{ 'active' if active_tab == 'appointments' }}"><img class="nav-icon" src="{{ icons }}schedule.png" alt="">Schedule</a>
 
       {% elif role == 'admin' %}
         <a href="/admin" class="{{ 'active' if active_tab == 'dashboard' }}"><img class="nav-icon" src="{{ icons }}home.png" alt="">Dashboard</a>
-        <a href="/admin/messages" class="{{ 'active' if active_tab == 'messages' }}"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Messages</a>
-        <a href="/admin/appointments" class="{{ 'active' if active_tab == 'appointments' }}"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Appointments</a>
-        <a href="/admin/history" class="{{ 'active' if active_tab == 'history' }}"><img class="nav-icon" src="{{ icons }}session-history.png" alt="">Session History</a>
-        <a href="/admin/users" class="{{ 'active' if active_tab == 'users' }}"><img class="nav-icon" src="{{ icons }}user-management.png" alt="">User Management</a>
-        <a href="/admin/verification" class="{{ 'active' if active_tab == 'verification' }}"><img class="nav-icon" src="{{ icons }}therapist-verification.png" alt="">Therapist Verification</a>
+        <a href="/admin/reports" class="{{ 'active' if active_tab == 'reports' }}"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Reports</a>
+        <a href="/admin/user-management" class="{{ 'active' if active_tab == 'users' }}"><img class="nav-icon" src="{{ icons }}clients.png" alt="">User Management</a>
+        <a href="/admin/verification" class="{{ 'active' if active_tab == 'verification' }}"><img class="nav-icon" src="{{ icons }}verification.png" alt="">Therapist Verification</a>
 
       {% else %}
         <a href="/therapist" class="{{ 'active' if active_tab == 'dashboard' }}"><img class="nav-icon" src="{{ icons }}home.png" alt="">Dashboard</a>
-        <a href="/therapist/sessions"><img class="nav-icon" src="{{ icons }}sessions.png" alt="">Sessions</a>
-        <a href="/therapist/clients"><img class="nav-icon" src="{{ icons }}clients.png" alt="">Clients</a>
-        <a href="/therapist/appointments"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Schedule</a>
-        <a href="/therapist/history"><img class="nav-icon" src="{{ icons }}session-history.png" alt="">Session History</a>
+        <a href="/therapist/sessions" class="{{ 'active' if active_tab == 'sessions' }}"><img class="nav-icon" src="{{ icons }}sessions.png" alt="">My Sessions</a>
+        <a href="/therapist/bookings" class="{{ 'active' if active_tab == 'bookings' }}"><img class="nav-icon" src="{{ icons }}schedule.png" alt="">Bookings</a>
+        <a href="/therapist/appointments" class="{{ 'active' if active_tab == 'appointments' }}"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Appointments</a>
+        <a href="/therapist/history" class="{{ 'active' if active_tab == 'history' }}"><img class="nav-icon" src="{{ icons }}session-history.png" alt="">Session History</a>
+        <a href="/therapist/clients" class="{{ 'active' if active_tab == 'clients' }}"><img class="nav-icon" src="{{ icons }}clients.png" alt="">My Clients</a>
       {% endif %}
 
       <div class="group">Account</div>
       <a href="/profile?role={{ role }}" class="{{ 'active' if active_tab == 'profile' }}"><img class="nav-icon" src="{{ icons }}profile.png" alt="">Profile</a>
       <a href="/settings?role={{ role }}" class="{{ 'active' if active_tab == 'settings' }}"><img class="nav-icon" src="{{ icons }}settings.png" alt="">Settings</a>
     </nav>
-    <a class="logout" href="/login"><img class="nav-icon" src="{{ icons }}log-out.png" alt="">Log Out</a>
+    <a class="logout" href="/logout"><img class="nav-icon" src="{{ icons }}log-out.png" alt="">Log Out</a>
   </aside>
 
   <main>
@@ -60,6 +59,7 @@
     {% block content %}{% endblock %}
   </main>
 </div>
+<script src="{{ url_for('static', filename='js/api.js') }}"></script>
 <script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
 {% block js %}{% endblock %}
 </body>
