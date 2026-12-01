@@ -4,11 +4,11 @@ from models import TherapistProfile, User
 
 client_bp = Blueprint("client", __name__)
 
-@client_bp.route("/")
 @client_bp.route("/client")
 def client_dashboard():
     user = {"name": "Binibirocha", "display_name": "User, name", "role": "Client"}
-    return render_template("index.html", role="client", active_tab="dashboard", active_page="dashboard", user=user)
+    return render_template(
+        "client-dashboard.html", role="client", active_tab="dashboard", active_page="dashboard", user=user)
 
 @client_bp.route("/search-therapist")
 def search_therapist():
@@ -37,20 +37,37 @@ def therapist_directory_api():
 @role_required("client")
 def client_schedule():
     therapist_id = request.args.get("therapist_id", type=int)
-    if not therapist_id:
-        return redirect("/search-therapist")
-    therapist = TherapistProfile.query.join(User).filter(
-        TherapistProfile.user_id == therapist_id,
+    base_query = TherapistProfile.query.join(User).filter(
         TherapistProfile.is_listed.is_(True),
         User.role == "therapist",
         User.status == "active",
-    ).first()
-    if not therapist:
-        abort(404)
+    )
+    if therapist_id:
+        therapist = base_query.filter(TherapistProfile.user_id == therapist_id).first()
+        if not therapist:
+            abort(404)
+    else:
+        therapist = base_query.order_by(User.name.asc()).first()
+        if not therapist:
+            return redirect("/search-therapist")
     user = current_user()
-    return render_template("schedule.html", therapist=therapist,
-                           user={"name": user.name, "display_name": user.name, "role": "Client"})
+    return render_template(
+        "schedule.html",
+        role="client",
+        active_tab="appointments",
+        active_page="appointments",
+        therapist=therapist,
+        user={"name": user.name, "display_name": user.name, "role": "Client"},
+    )
 
 @client_bp.route("/chats")
+@role_required("client")
 def client_chats():
-    return redirect("/client")
+    user = current_user()
+    return render_template(
+        "chats.html",
+        role="client",
+        active_tab="messages",
+        active_page="messages",
+        user={"id": user.id, "name": user.name, "display_name": user.name, "role": "Client"},
+    )

@@ -77,13 +77,41 @@ def admin_report_update_status(report_id):
                    resolved_at=report.resolved_at.isoformat() if report.resolved_at else None)
 
 
+@admin_bp.route("/admin/verification")
 @admin_bp.route("/admin/therapist-verification")
 @role_required("admin")
 def admin_therapist_verification():
     verifications = TherapistVerification.query.order_by(TherapistVerification.submitted_at.desc()).all()
+    verifications_data = {}
+    for item in verifications:
+        status_title = (item.status or "pending").capitalize()
+        name = item.user.name if item.user else f"Applicant #{item.id}"
+        profile = item.user.therapist_profile if item.user else None
+        verifications_data[item.id] = {
+            "id": item.id,
+            "name": name,
+            "role": (profile.practice_name if profile and profile.practice_name else "Licensed Therapist"),
+            "specialty": item.specialization or "",
+            "license": item.license_number or "—",
+            "experience": f"{item.experience_years or 1} Year" + ("" if (item.experience_years or 1) == 1 else "s"),
+            "hours": "By appointment",
+            "status": status_title,
+            "rejectionReason": item.rejection_reason or "",
+            "certSpecialty": item.specialization or "Mental Health Counseling",
+            "licenseId": item.license_number or "—",
+            "documentUrl": item.license_document_url or "",
+            "submittedAt": item.submitted_at.strftime("%B %d, %Y") if item.submitted_at else "",
+        }
     user = {"name": "Solace Administrator", "display_name": "Solace Administrator", "role": "Administrator"}
-    return render_template("admin-therapist-verification.html", verifications=verifications,
-                           user=user, active_page="verification")
+    return render_template(
+        "admin-therapist-verification.html",
+        role="admin",
+        active_tab="verification",
+        active_page="verification",
+        verifications=verifications,
+        verifications_data=verifications_data,
+        user=user,
+    )
 
 
 @admin_bp.route("/admin/therapist/verify/<int:id>", methods=["POST"])

@@ -1,253 +1,610 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Schedule Appointment - Solace</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body class="dashboard-body" data-therapist-id="{{ therapist.user_id }}">
-  <div class="app-layout">
-    <aside class="sidebar">
-      <div class="sidebar-logo">
-        <span class="logo-text">S</span>
-        <span class="logo-sun">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E9A844" stroke-width="2"><circle cx="12" cy="12" r="4.5" fill="#E9A844" stroke="none"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg>
-        </span>
-        <span class="logo-text">LACE</span>
+{% extends "sidebar.html" %}
+
+{% block title %}Appointments{% endblock %}
+
+{% block content %}
+
+<!-- Schedule page stylesheet (sidebar.html remains unchanged) -->
+<link rel="stylesheet" href="{{ url_for('static', filename='css/schedule.css') }}">
+
+<h1>Select Date and Time</h1>
+<p class="sub">Booking with {{ therapist.user.name if therapist and therapist.user else 'Available Therapist' }}</p>
+
+<!-- Calendar and time slots -->
+<div class="booking-picker">
+
+  <!-- Calendar -->
+  <section class="panel calendar-card" id="calendarCard">
+    <div class="calendar-header">
+      <h2 class="card-title" id="calendarMonthTitle">January 2027</h2>
+
+      <div class="calendar-arrows">
+        <button class="calendar-arrow" id="prevMonthBtn" type="button" title="Previous Month">
+          <svg class="calendar-arrow-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+          </svg>
+        </button>
+
+        <button class="calendar-arrow" id="nextMonthBtn" type="button" title="Next Month">
+          <svg class="calendar-arrow-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div>
+      <div class="calendar-weekdays">
+        <span>Mon</span>
+        <span>Tue</span>
+        <span>Wed</span>
+        <span>Thu</span>
+        <span>Fri</span>
+        <span>Sat</span>
+        <span>Sun</span>
       </div>
 
-      <nav class="sidebar-nav">
-        <a href="{{ url_for('client_dashboard') }}" class="nav-item">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-          <span>Dashboard</span>
-        </a>
+      <div class="calendar-days" id="calendarDaysGrid"></div>
+    </div>
+  </section>
 
-        <a href="{{ url_for('search_therapist') }}" class="nav-item">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <span>Search Therapist</span>
-        </a>
+  <!-- Time slots -->
+  <section class="panel time-card">
+    <h2 class="card-title time-card-title">Select Time:</h2>
+    <div class="time-slots" id="timeSlotsContainer"></div>
+  </section>
 
-        <a href="{{ url_for('client_schedule') }}" class="nav-item active">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>Schedule</span>
-        </a>
+</div>
 
-        <a href="{{ url_for('client_chats') }}" class="nav-item">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span>My Chats</span>
-        </a>
+<!-- Booking summary -->
+<section class="panel booking-summary">
+  <h3 class="booking-summary-title">Booking Summary</h3>
 
-        <a href="/profile?role=client" class="nav-item">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span>Profile</span>
-        </a>
+  <div class="booking-summary-body">
 
-        <a href="/settings?role=client" class="nav-item">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Settings</span>
-        </a>
-      </nav>
-    </aside>
+    <!-- Therapist information -->
+    <div>
+      <h4 class="therapist-name">{{ therapist.user.name if therapist and therapist.user else 'No Therapist Selected' }}</h4>
+      <p class="therapist-title">{{ therapist.practice_name if therapist and therapist.practice_name else 'Licensed Therapist' }}</p>
+      <p class="therapist-specialties">{{ therapist.specialties.replace(',', ' · ') if therapist and therapist.specialties else 'Mental Health Counseling' }}</p>
+    </div>
 
-    <main class="main-content">
-      <header class="page-top-header">
-        <h1 class="serif-title">Select Date and Time</h1>
+    <!-- Appointment details -->
+    <div class="summary-details">
 
-        <div class="user-pill">
-          <div class="user-avatar" style="background: url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=face') center/cover;"></div>
-          <div class="user-details">
-            <span class="user-name">Sylus Qin</span>
-            <span class="user-role">Client</span>
-          </div>
+      <div class="summary-item">
+        <svg class="summary-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 002-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+        </svg>
+
+        <div>
+          <span class="summary-label">Date:</span>
+          <span class="summary-value" id="summaryDateLabel">January 7, 2027</span>
         </div>
-      </header>
+      </div>
 
-      <!-- Calendar & Time Selection Grid -->
-      <section class="schedule-pickers-grid">
-        <!-- Monthly Calendar Card -->
-        <div class="schedule-card-box">
-          <div class="month-header">
-            <span class="month-title">January 2027</span>
-            <div class="month-nav-arrows">
-              <button class="nav-arrow-btn" aria-label="Previous Month">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-              </button>
-              <button class="nav-arrow-btn" aria-label="Next Month">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-              </button>
-            </div>
-          </div>
+      <div class="summary-item">
+        <svg class="summary-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+        </svg>
 
-          <div class="month-days-grid">
-            <span class="col-head">Mon</span>
-            <span class="col-head">Tue</span>
-            <span class="col-head">Wed</span>
-            <span class="col-head">Thu</span>
-            <span class="col-head">Fri</span>
-            <span class="col-head">Sat</span>
-            <span class="col-head">Sun</span>
-
-            <span class="day-empty"></span>
-            <span class="day-empty"></span>
-            <span class="day-empty"></span>
-            <span class="day-empty"></span>
-            <span class="cal-day-cell">1</span>
-            <span class="cal-day-cell">2</span>
-            <span class="cal-day-cell">3</span>
-
-            <span class="cal-day-cell">4</span>
-            <span class="cal-day-cell">5</span>
-            <span class="cal-day-cell">6</span>
-            <span class="cal-day-cell active-date">7</span>
-            <span class="cal-day-cell">8</span>
-            <span class="cal-day-cell">9</span>
-            <span class="cal-day-cell">10</span>
-
-            <span class="cal-day-cell">11</span>
-            <span class="cal-day-cell">12</span>
-            <span class="cal-day-cell">13</span>
-            <span class="cal-day-cell">14</span>
-            <span class="cal-day-cell">15</span>
-            <span class="cal-day-cell">16</span>
-            <span class="cal-day-cell">17</span>
-
-            <span class="cal-day-cell">18</span>
-            <span class="cal-day-cell">19</span>
-            <span class="cal-day-cell">20</span>
-            <span class="cal-day-cell">21</span>
-            <span class="cal-day-cell">22</span>
-            <span class="cal-day-cell">23</span>
-            <span class="cal-day-cell">24</span>
-
-            <span class="cal-day-cell">25</span>
-            <span class="cal-day-cell">26</span>
-            <span class="cal-day-cell">27</span>
-            <span class="cal-day-cell">28</span>
-            <span class="cal-day-cell">29</span>
-            <span class="cal-day-cell">30</span>
-            <span class="cal-day-cell">31</span>
-          </div>
+        <div>
+          <span class="summary-label">Time:</span>
+          <span class="summary-value" id="summaryTimeLabel">10:00 AM</span>
         </div>
+      </div>
 
-        <!-- Select Time Card -->
-        <div class="schedule-card-box">
-          <h3 class="time-picker-title">Select Time:</h3>
-          <div class="time-slots-grid">
-            <button class="time-slot-btn">8:00 AM</button>
-            <button class="time-slot-btn">9:00 AM</button>
-            <button class="time-slot-btn active-slot">10:00 AM</button>
-            <button class="time-slot-btn">11:00 AM</button>
-            <button class="time-slot-btn">1:00 PM</button>
-            <button class="time-slot-btn">2:00 PM</button>
-            <button class="time-slot-btn">3:00 PM</button>
-            <button class="time-slot-btn">4:00 PM</button>
-            <button class="time-slot-btn">5:00 PM</button>
-          </div>
+      <div class="summary-item">
+        <svg class="summary-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+        </svg>
+
+        <div>
+          <span class="summary-label">Session Type:</span>
+          <span class="summary-value">Online Consultation</span>
         </div>
-      </section>
+      </div>
 
-      <!-- Booking Summary Card -->
-      <section class="booking-summary-wrapper">
-        <div class="booking-summary-card">
-          <h2 class="summary-card-title">Booking Summary</h2>
+    </div>
 
-          <div class="summary-therapist-row">
-            <div class="therapist-photo-circle" style="background: url('https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&h=120&fit=crop&crop=face') center/cover;"></div>
-            <div class="therapist-info">
-              <h4 class="therapist-doctor-name">{{ therapist.user.name }}</h4>
-              <p class="therapist-doc-title">{{ therapist.practice_name or 'Therapist' }}</p>
-              <p class="therapist-doc-specialty">{{ therapist.specialties or 'Specialties not listed' }}</p>
-            </div>
-          </div>
+    <!-- Appointment request button -->
+    <div class="summary-action">
+      <button class="request-button" id="openRequestModalBtn" type="button">
+        Request Appointment
+      </button>
+    </div>
 
-          <div class="summary-details-flex">
-            <div class="summary-details-col">
-              <div class="summary-detail-item">
-                <svg class="summary-detail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                <div class="summary-text-block">
-                  <span class="detail-label">Date</span>
-              <span class="detail-value" id="selectedDate">January 7, 2027</span>
-                </div>
-              </div>
-
-              <div class="summary-detail-item">
-                <svg class="summary-detail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <div class="summary-text-block">
-                  <span class="detail-label">Time</span>
-              <span class="detail-value" id="selectedTime">10:00 AM</span>
-                </div>
-              </div>
-
-              <div class="summary-detail-item">
-                <svg class="summary-detail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-                <div class="summary-text-block">
-                  <span class="detail-label">Session Type</span>
-                  <span class="detail-value">Online Consultation</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="summary-action-col">
-              <button class="request-appointment-btn" id="requestAppointment">Request Appointment</button>
-              <p class="booking-error" id="bookingError" role="alert" hidden></p>
-            </div>
-          </div>
-        </div>
-
-        <p class="summary-disclaimer">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          This is a request. Your therapist will review your request and get back to you.
-        </p>
-      </section>
-    </main>
   </div>
-  <script>
-    let chosenDate = '2027-01-07';
-    let chosenTime = '10:00 AM';
-    document.querySelectorAll('.cal-day-cell').forEach((cell) => cell.addEventListener('click', () => {
-      document.querySelector('.cal-day-cell.active-date')?.classList.remove('active-date');
-      cell.classList.add('active-date');
-      chosenDate = `2027-01-${String(cell.textContent.trim()).padStart(2, '0')}`;
-      document.getElementById('selectedDate').textContent = `January ${cell.textContent.trim()}, 2027`;
-    }));
-    document.querySelectorAll('.time-slot-btn').forEach((button) => button.addEventListener('click', () => {
-      document.querySelector('.time-slot-btn.active-slot')?.classList.remove('active-slot');
-      button.classList.add('active-slot'); chosenTime = button.textContent.trim();
-      document.getElementById('selectedTime').textContent = chosenTime;
-    }));
-    document.getElementById('requestAppointment').addEventListener('click', async (event) => {
-      const button = event.currentTarget;
-      const errorMessage = document.getElementById('bookingError');
-      button.disabled = true;
-      errorMessage.hidden = true;
+</section>
+
+<!-- Appointment request note -->
+<p class="request-note">
+  <svg class="request-note-icon" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+    <path clip-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" fill-rule="evenodd"></path>
+  </svg>
+
+  <span>This is a request. Your therapist will review your request and get back to you.</span>
+</p>
+
+<!-- =========================================================
+     POPUP 1: CONFIRM APPOINTMENT REQUEST
+========================================================= -->
+<div class="modal-overlay" id="requestModal">
+  <div class="modal-dialog" role="dialog" aria-labelledby="requestModalTitle">
+
+    <h3 class="modal-title" id="requestModalTitle">Request Appointment</h3>
+
+    <p class="modal-text">
+      You are about to request an appointment with
+      <strong class="is-semibold">{{ therapist.user.name if therapist and therapist.user else 'your therapist' }}</strong>.
+    </p>
+
+    <div class="modal-details">
+
+      <div class="modal-details-row">
+        <span class="modal-details-label">Date</span>
+        <span class="modal-details-value" id="modalDateLabel">January 7, 2027</span>
+      </div>
+
+      <div class="modal-details-row">
+        <span class="modal-details-label">Time</span>
+        <span class="modal-details-value" id="modalTimeLabel">10:00 AM</span>
+      </div>
+
+      <div class="modal-details-row">
+        <span class="modal-details-label">Session Type</span>
+        <span class="modal-details-value">Online Consultation</span>
+      </div>
+
+    </div>
+
+    <div class="modal-buttons">
+      <button class="modal-button modal-button-confirm" id="confirmRequestBtn" type="button">
+        Confirm Request
+      </button>
+
+      <button class="modal-button modal-button-cancel" id="cancelModalBtn" type="button">
+        Cancel
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- =========================================================
+     POPUP 2: REQUEST SUBMITTED
+========================================================= -->
+<div class="modal-overlay" id="successModal">
+  <div class="modal-dialog is-centered" role="dialog" aria-labelledby="successModalTitle">
+
+    <div class="modal-success-icon">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+    </div>
+
+    <h3 class="modal-title" id="successModalTitle">Request Submitted!</h3>
+
+    <p class="modal-text">
+      Your appointment request has been sent to
+      <br>
+      <strong>{{ therapist.user.name if therapist and therapist.user else 'your therapist' }}</strong>. You'll be notified once they respond.
+    </p>
+
+    <button class="modal-button modal-button-primary" id="backToDashboardBtn" type="button">
+      Back to Dashboard
+    </button>
+
+  </div>
+</div>
+
+{% endblock %}
+
+{% block js %}
+
+<!-- Schedule page script: calendar, time slots and appointment popups -->
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     1. SETTINGS
+     ========================================================= */
+
+  // Edit this array to change the available appointment times.
+  var AVAILABLE_TIMES = [
+    '9:00 AM',
+    '10:00 AM',
+    '11:00 AM',
+    '1:00 PM',
+    '2:00 PM',
+    '3:00 PM',
+    '4:00 PM',
+    '5:00 PM'
+  ];
+
+  var THERAPIST_ID = {{ (therapist.user_id if therapist else None) | tojson }};
+  var THERAPIST_NAME = {{ (therapist.user.name if therapist and therapist.user else 'Available Therapist') | tojson }};
+
+  var DEFAULT_DATE = new Date(2027, 0, 7);
+  var DEFAULT_TIME = '10:00 AM';
+  var DASHBOARD_URL = '/client';
+  var bookedTimes = new Set();
+
+  /* =========================================================
+     2. STATE AND HELPERS
+     ========================================================= */
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function startOfDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+
+  var today = startOfDay(new Date());
+
+  // Prevent the default date from being in the past.
+  var selectedDate = DEFAULT_DATE >= today
+    ? DEFAULT_DATE
+    : new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+
+  var selectedTime = DEFAULT_TIME;
+  var viewYear = selectedDate.getFullYear();
+  var viewMonth = selectedDate.getMonth();
+
+  function toIsoDate(date) {
+    var y = date.getFullYear();
+    var m = String(date.getMonth() + 1).padStart(2, '0');
+    var d = String(date.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
+  }
+
+  function toIsoDateTime(date, timeStr) {
+    var match = String(timeStr || '').match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!match) return null;
+    var hours = parseInt(match[1], 10);
+    var minutes = match[2];
+    var meridiem = match[3].toUpperCase();
+    if (meridiem === 'PM' && hours !== 12) hours += 12;
+    if (meridiem === 'AM' && hours === 12) hours = 0;
+    return toIsoDate(date) + 'T' + String(hours).padStart(2, '0') + ':' + minutes + ':00';
+  }
+
+  async function csrfHeaders(extra) {
+    var res = await fetch('/api/csrf', { credentials: 'same-origin' });
+    var data = await res.json();
+    if (!res.ok || !data.csrf_token) {
+      throw new Error('Could not prepare a secure request.');
+    }
+    return Object.assign({}, extra || {}, { 'X-CSRF-Token': data.csrf_token });
+  }
+
+  async function fetchAvailability(dateObj) {
+    bookedTimes = new Set();
+    if (!THERAPIST_ID) {
+      renderTimeSlots();
+      return;
+    }
+    try {
+      var res = await fetch(
+        '/api/bookings/availability?therapist_id=' + encodeURIComponent(THERAPIST_ID) + '&date=' + encodeURIComponent(toIsoDate(dateObj)),
+        { credentials: 'same-origin' }
+      );
+      if (res.ok) {
+        var data = await res.json();
+        bookedTimes = new Set(data.booked_times || []);
+      }
+    } catch (err) {
+      console.error('Availability check failed:', err);
+    }
+    if (bookedTimes.has(selectedTime)) {
+      var firstOpen = AVAILABLE_TIMES.find(function (t) { return !bookedTimes.has(t); });
+      selectedTime = firstOpen || '';
+    }
+    renderTimeSlots();
+    updateSummary();
+  }
+
+  function formatMonth(year, month) {
+    return new Date(year, month, 1).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric'
+    });
+  }
+
+  function formatDate(date) {
+    return date.toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  }
+
+  function sameDay(a, b) {
+    return (
+      a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate()
+    );
+  }
+
+  /* =========================================================
+     3. CALENDAR
+     ========================================================= */
+
+  function renderCalendar() {
+    $('calendarMonthTitle').textContent = formatMonth(viewYear, viewMonth);
+
+    var grid = $('calendarDaysGrid');
+    grid.textContent = '';
+
+    var firstWeekday = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
+    var daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+    // Add blank spaces before the first day of the month.
+    for (var i = 0; i < firstWeekday; i++) {
+      var blank = document.createElement('span');
+      blank.className = 'calendar-day-empty';
+      grid.appendChild(blank);
+    }
+
+    // Generate the calendar buttons.
+    for (var day = 1; day <= daysInMonth; day++) {
+      var date = new Date(viewYear, viewMonth, day);
+      var button = document.createElement('button');
+
+      button.type = 'button';
+      button.className = 'calendar-day';
+      button.textContent = String(day);
+      button.setAttribute('data-day', String(day));
+
+      // Disable dates before today.
+      if (date < today) {
+        button.disabled = true;
+      }
+
+      // Highlight the currently selected date.
+      else if (sameDay(date, selectedDate)) {
+        button.classList.add('is-selected');
+        button.setAttribute('aria-pressed', 'true');
+      }
+
+      grid.appendChild(button);
+    }
+
+    // Prevent navigating to months before the current month.
+    $('prevMonthBtn').disabled =
+      viewYear < today.getFullYear() ||
+      (viewYear === today.getFullYear() && viewMonth <= today.getMonth());
+  }
+
+  function changeMonth(step) {
+    var next = new Date(viewYear, viewMonth + step, 1);
+
+    viewYear = next.getFullYear();
+    viewMonth = next.getMonth();
+
+    renderCalendar();
+  }
+
+  /* =========================================================
+     4. TIME SLOTS
+     ========================================================= */
+
+  function renderTimeSlots() {
+    var container = $('timeSlotsContainer');
+    container.textContent = '';
+
+    AVAILABLE_TIMES.forEach(function (time) {
+      var button = document.createElement('button');
+      var isBooked = bookedTimes.has(time);
+
+      button.type = 'button';
+      button.className = 'time-slot' +
+        (!isBooked && time === selectedTime ? ' is-selected' : '');
+
+      button.textContent = time;
+      button.disabled = isBooked;
+      button.setAttribute('data-time', time);
+      button.setAttribute(
+        'aria-pressed',
+        !isBooked && time === selectedTime ? 'true' : 'false'
+      );
+
+      container.appendChild(button);
+    });
+
+    if ($('openRequestModalBtn')) {
+      $('openRequestModalBtn').disabled = !THERAPIST_ID || !selectedTime;
+    }
+  }
+
+  /* =========================================================
+     5. BOOKING SUMMARY
+     ========================================================= */
+
+  function updateSummary() {
+    var dateText = formatDate(selectedDate);
+
+    $('summaryDateLabel').textContent = dateText;
+    $('summaryTimeLabel').textContent = selectedTime;
+
+    // Keep the popup details synchronized with the selections.
+    $('modalDateLabel').textContent = dateText;
+    $('modalTimeLabel').textContent = selectedTime;
+  }
+
+  /* =========================================================
+     6. POPUPS
+     ========================================================= */
+
+  function openModal(id) {
+    $(id).classList.add('is-open');
+  }
+
+  function closeModal(id) {
+    $(id).classList.remove('is-open');
+  }
+
+  function setupPopups() {
+
+    // Open appointment confirmation popup.
+    $('openRequestModalBtn').addEventListener('click', function () {
+      updateSummary();
+      openModal('requestModal');
+    });
+
+    // Cancel appointment request.
+    $('cancelModalBtn').addEventListener('click', function () {
+      closeModal('requestModal');
+    });
+
+    // Confirm request and submit to backend.
+    $('confirmRequestBtn').addEventListener('click', async function () {
+      if (!THERAPIST_ID || !selectedTime) return;
+      var scheduledAt = toIsoDateTime(selectedDate, selectedTime);
+      if (!scheduledAt) return;
+
+      var btn = $('confirmRequestBtn');
+      btn.disabled = true;
       try {
-        const csrfResponse = await fetch('/api/csrf', {credentials:'same-origin'});
-        const csrf = await csrfResponse.json();
-        if (!csrfResponse.ok || !csrf.csrf_token) throw new Error('Could not prepare the booking request. Please try again.');
-        const [clock, meridiem] = chosenTime.split(' ');
-        let [hours, minutes] = clock.split(':').map(Number);
-        if (meridiem === 'PM' && hours !== 12) hours += 12;
-        if (meridiem === 'AM' && hours === 12) hours = 0;
-        const scheduledAt = `${chosenDate}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
-        const response = await fetch('/api/bookings', {
-          method:'POST', credentials:'same-origin',
-          headers:{'Content-Type':'application/json', 'X-CSRF-Token':csrf.csrf_token},
-          body:JSON.stringify({therapist_id:Number(document.body.dataset.therapistId), scheduled_at:scheduledAt, session_type:'Online consultation'})
+        var headers = await csrfHeaders({ 'Content-Type': 'application/json' });
+        var res = await fetch('/api/bookings', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: headers,
+          body: JSON.stringify({
+            therapist_id: THERAPIST_ID,
+            scheduled_at: scheduledAt,
+            duration_minutes: 50,
+            session_type: 'Online consultation'
+          })
         });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Could not request this appointment. Please try again.');
-        button.textContent = 'Request sent';
-        button.closest('.summary-action-col').insertAdjacentHTML('beforeend', '<p class="booking-confirmation">Your request is waiting for therapist approval.</p>');
-      } catch (error) {
-        errorMessage.textContent = error.message || 'Could not request this appointment. Please try again.';
-        errorMessage.hidden = false;
-        button.disabled = false;
+        var data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Could not submit appointment request.');
+          closeModal('requestModal');
+          await fetchAvailability(selectedDate);
+          return;
+        }
+        closeModal('requestModal');
+        openModal('successModal');
+        await fetchAvailability(selectedDate);
+
+        document.dispatchEvent(new CustomEvent('appointment:requested', {
+          detail: {
+            date: formatDate(selectedDate),
+            time: selectedTime,
+            therapist: THERAPIST_NAME
+          }
+        }));
+      } catch (err) {
+        alert(err.message || 'Could not submit appointment request.');
+      } finally {
+        btn.disabled = false;
       }
     });
-  </script>
-</body>
-</html>
+
+    // Return to client dashboard.
+    $('backToDashboardBtn').addEventListener('click', function () {
+      window.location.href = DASHBOARD_URL;
+    });
+
+    // Close popups when clicking outside their dialog.
+    ['requestModal', 'successModal'].forEach(function (id) {
+      $(id).addEventListener('click', function (event) {
+        if (event.target === $(id)) {
+          closeModal(id);
+        }
+      });
+    });
+
+    // Allow Escape to close both popups.
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        closeModal('requestModal');
+        closeModal('successModal');
+      }
+    });
+  }
+
+  /* =========================================================
+     7. INITIALIZATION
+     ========================================================= */
+
+  function start() {
+    renderCalendar();
+    renderTimeSlots();
+    updateSummary();
+
+    // Calendar navigation.
+    $('prevMonthBtn').addEventListener('click', function () {
+      changeMonth(-1);
+    });
+
+    $('nextMonthBtn').addEventListener('click', function () {
+      changeMonth(1);
+    });
+
+    // Select a date.
+    $('calendarDaysGrid').addEventListener('click', function (event) {
+      var button = event.target.closest('.calendar-day');
+
+      if (!button || button.disabled) return;
+
+      selectedDate = new Date(
+        viewYear,
+        viewMonth,
+        Number(button.getAttribute('data-day'))
+      );
+
+      renderCalendar();
+      updateSummary();
+      fetchAvailability(selectedDate);
+    });
+
+    // Select a time slot.
+    $('timeSlotsContainer').addEventListener('click', function (event) {
+      var button = event.target.closest('.time-slot');
+
+      if (!button || button.disabled) return;
+
+      selectedTime = button.getAttribute('data-time');
+
+      renderTimeSlots();
+      updateSummary();
+    });
+
+    // Initialize the popup interactions.
+    setupPopups();
+    fetchAvailability(selectedDate);
+  }
+
+  /* Catch errors so the page doesn't fail silently. */
+  function safeStart() {
+    try {
+      start();
+    } catch (error) {
+      console.error('Schedule page error:', error);
+
+      var grid = document.getElementById('calendarDaysGrid');
+
+      if (grid) {
+        grid.textContent = 'The calendar could not load: ' + error.message;
+      }
+    }
+  }
+
+  // Start after the page DOM is ready.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', safeStart);
+  } else {
+    safeStart();
+  }
+
+})();
+</script>
+
+{% endblock %}

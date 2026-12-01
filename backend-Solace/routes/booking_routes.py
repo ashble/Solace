@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 from extensions import db
@@ -44,6 +44,28 @@ def list_bookings():
     user = current_user()
     query = Appointment.query.filter_by(client_id=user.id) if user.role == "client" else Appointment.query.filter_by(therapist_id=user.id)
     return jsonify(bookings=[serialize(a) for a in query.order_by(Appointment.scheduled_at.desc()).all()])
+
+
+@booking_bp.get("/availability")
+@role_required("client")
+def get_availability():
+    therapist_id = request.args.get("therapist_id", type=int)
+    date_str = str(request.args.get("date", "")).strip()
+    if not therapist_id or not date_str:
+        return jsonify(error="therapist_id and date are required."), 400
+    try:
+        date.fromisoformat(date_str)
+    except ValueError:
+        return jsonify(error="Invalid date format. Use YYYY-MM-DD."), 400
+    therapist = db.session.get(User, therapist_id)
+    if not therapist or therapist.role != "therapist" or therapist.status != "active" or not TherapistProfile.query.filter_by(user_id=therapist_id, is_listed=True).first():
+        return jsonify(error="Therapist is unavailable."), 404
+    booked = Appointment.query.filter(
+        Appointment.therapist_id == therapist_id,
+        Appointment.date == date_str,
+        db.func.lower(Appointment.status) != "cancelled",
+    ).all()
+    return jsonify(booked_times=[item.time for item in booked])
 
 
 @booking_bp.post("")
