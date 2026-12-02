@@ -83,6 +83,25 @@ def seed():
             },
         )
 
+        for peer_name, peer_email in [
+            ("Maya Chen", "maya.chen@solace.com"),
+            ("Liam Cruz", "liam.cruz@solace.com"),
+            ("Samira Patel", "samira.patel@solace.com"),
+        ]:
+            peer, _ = get_or_create_user(peer_name, peer_email, "client", "active")
+            ensure_profile(
+                peer,
+                {
+                    "name": peer.name,
+                    "email": peer.email,
+                    "profile_type": "Standard Profile",
+                    "bio": "Looking for mindful support and peer conversations.",
+                    "privacy": "Anonymous to other users",
+                    "timezone": "Asia/Manila",
+                    "contact_preference": "In-app Messages",
+                },
+            )
+
         admin, _ = get_or_create_user("Solace Administrator", "admin@solace.com", "admin", "active")
         ensure_profile(
             admin,

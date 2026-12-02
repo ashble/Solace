@@ -1,0 +1,112 @@
+{% extends "sidebar.html" %}
+{% block title %}Video Session{% endblock %}
+
+{% block content %}
+<style>
+  .video-header-card {
+    margin-top: 20px;
+    background: #fff;
+    border: 1px solid var(--lav);
+    border-radius: 16px;
+    padding: 18px 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    box-shadow: 0 2px 10px rgba(74, 53, 96, 0.08);
+  }
+  .video-meta { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .video-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .video-btn {
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--lav);
+    background: #f3ecfa;
+    color: var(--plum);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .video-btn.primary { background: var(--plum); border-color: var(--plum); color: #fff; }
+  .video-stage {
+    margin-top: 18px;
+    background: #fff;
+    border: 1px solid var(--lav);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 4px 16px rgba(74, 53, 96, 0.1);
+  }
+  .video-frame {
+    width: 100%;
+    height: 620px;
+    border: 0;
+    display: block;
+    background: #1f172a;
+  }
+  .video-locked {
+    padding: 48px 24px;
+    text-align: center;
+  }
+  .video-locked h2 {
+    font-family: "Playfair Display", serif;
+    font-size: 22px;
+    color: var(--plum);
+    margin-bottom: 10px;
+  }
+  .video-locked p {
+    font-size: 13px;
+    color: var(--muted);
+    max-width: 440px;
+    margin: 0 auto 20px;
+    line-height: 1.6;
+  }
+</style>
+
+<h1>Video Session</h1>
+<p class="sub">Session with {{ peer_name }} · {{ display_date }} at {{ booking.time }}</p>
+
+<section class="video-header-card">
+  <div>
+    <strong>{{ booking.session_type }}</strong>
+    <p class="video-meta">
+      Status: {{ booking.status }}
+      {% if demo_unlock %} · Demo Preview Mode{% endif %}
+    </p>
+  </div>
+  <div class="video-actions">
+    <a class="video-btn" href="/chats{% if demo_unlock %}?demo_unlock=1{% endif %}">← Back to Messages</a>
+    {% if can_join and booking.meeting_link %}
+      <a class="video-btn primary" href="{{ booking.meeting_link }}" target="_blank" rel="noopener">Open in New Tab ↗</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="video-stage">
+  {% if can_join and booking.meeting_link %}
+    <iframe
+      class="video-frame"
+      src="{{ booking.meeting_link }}#config.prejoinPageEnabled=false&userInfo.displayName={{ user.name|urlencode }}"
+      allow="camera; microphone; fullscreen; display-capture; autoplay"
+      title="Solace Video Session with {{ peer_name }}">
+    </iframe>
+  {% else %}
+    <div class="video-locked">
+      {% if not is_confirmed %}
+        <h2>Waiting for Therapist Confirmation</h2>
+        <p>Your video room will unlock automatically 10 minutes before your scheduled session once your therapist confirms the appointment.</p>
+      {% elif window_state == 'ended' %}
+        <h2>This Session Window Has Ended</h2>
+        <p>The scheduled time window for this session has passed.</p>
+        <a class="video-btn" href="/sessions/{{ booking.id }}/video?demo=1">Demo Preview Room</a>
+      {% else %}
+        <h2>Video Room Opens at Scheduled Time</h2>
+        <p>This video room unlocks 10 minutes before <strong>{{ display_date }} · {{ booking.time }}</strong> so sessions stay private and on schedule.</p>
+        <a class="video-btn primary" href="/sessions/{{ booking.id }}/video?demo=1">Demo Unlock (Preview Video Room)</a>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

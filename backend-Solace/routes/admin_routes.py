@@ -19,7 +19,7 @@ def _admin_page_user():
 @role_required("admin")
 def admin_dashboard():
     all_reports = Report.query.order_by(Report.created_at.desc()).all()
-    active_admins = User.query.filter_by(role="admin", status="active").count()
+    active_admins = sum(1 for a in User.query.filter_by(role="admin", status="active").all() if a.is_online)
     stats = {
         "total_reports": len(all_reports),
         "urgent_reports": sum(1 for report in all_reports if (report.severity or "").lower() == "urgent"),

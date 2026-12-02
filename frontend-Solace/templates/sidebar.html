@@ -30,6 +30,7 @@
 
       {% else %}
         <a href="/therapist" class="{{ 'active' if active_tab == 'dashboard' }}"><img class="nav-icon" src="{{ icons }}home.png" alt="">Dashboard</a>
+        <a href="/chats" class="{{ 'active' if active_tab == 'messages' }}"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Messages</a>
         <a href="/therapist/sessions" class="{{ 'active' if active_tab == 'sessions' }}"><img class="nav-icon" src="{{ icons }}sessions.png" alt="">My Sessions</a>
         <a href="/therapist/bookings" class="{{ 'active' if active_tab == 'bookings' }}"><img class="nav-icon" src="{{ icons }}schedule.png" alt="">Bookings</a>
         <a href="/therapist/appointments" class="{{ 'active' if active_tab == 'appointments' }}"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Appointments</a>
@@ -46,21 +47,15 @@
 
   <main>
     <div class="topbar">
-      <button class="user-pill" id="userPill" aria-haspopup="true" aria-expanded="false">
+      <div class="user-pill">
         <span class="avatar"></span>
         <span>{{ user.display_name }}<small>{{ user.role }}</small></span>
-      </button>
-      <div class="menu" id="roleMenu">
-        <a href="/client">Client view</a>
-        <a href="/therapist">Therapist view</a>
-        <a href="/admin">Administrator view</a>
       </div>
     </div>
     {% block content %}{% endblock %}
   </main>
 </div>
 <script src="{{ url_for('static', filename='js/api.js') }}"></script>
-<script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
 {% block js %}{% endblock %}
 </body>
 </html>

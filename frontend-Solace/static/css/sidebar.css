@@ -7,7 +7,7 @@
 
     .layout { 
       display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; }
-      aside { background: var(--lav); padding: 22px 16px; display: flex; flex-direction: column; }
+      aside { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--lav); padding: 22px 16px; display: flex; flex-direction: column; }
 
     .logo { 
       display: block; padding-bottom: 14px; border-bottom: 1px solid var(--lav-deep); }
@@ -31,25 +31,13 @@
       display: flex; justify-content: flex-end; position: relative; }
 
     .user-pill { 
-      display: flex; align-items: center; gap: 10px; background: var(--lav); border: 0; border-radius: 999px; padding: 6px 18px 6px 6px; font: inherit; color: var(--plum); cursor: pointer; }
+      display: flex; align-items: center; gap: 10px; background: var(--lav); border: 0; border-radius: 999px; padding: 6px 18px 6px 6px; font: inherit; color: var(--plum); }
 
     .avatar { 
       width: 28px; height: 28px; border-radius: 50%; background: var(--plum); }
 
     .user-pill small { 
       display: block; font-size: 10px; text-align: left; }
-
-    .menu { 
-      display: none; position: absolute; top: 46px; right: 0; background: #fff; border-radius: 10px; box-shadow: 0 6px 20px rgba(74,53,96,.18); padding: 6px; z-index: 5; }
-    
-    .menu.open { 
-      display: block; }
-
-    .menu a { 
-      display: block; padding: 8px 16px; font-size: 13px; color: var(--plum); text-decoration: none; border-radius: 6px; }
-    
-    .menu a:hover { 
-      background: #f3ecfa; }
 
     h1 { 
       font-family: "Playfair Display", serif; font-weight: 500; font-size: 26px; }
@@ -102,7 +90,7 @@
     :focus-visible { 
       outline: 3px solid var(--lav-deep); outline-offset: 2px; }
 
-    @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } main { padding: 20px; } .cards { grid-template-columns: 1fr !important; } }
+    @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } aside { position: static; height: auto; } main { padding: 20px; } .cards { grid-template-columns: 1fr !important; } }
     @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
     
   
@@ -143,3 +131,140 @@
     font-size: 13px; box-shadow: 0 1px 4px rgba(74,53,96,.12);
 }
 .logout .nav-icon { width: 16px; height: 16px; }
+
+  /* ---- Client dashboard Daily Reminder & Daily Question ---- */
+  .card.dash-lavender {
+    background: #d8c1ea;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .card.dash-lavender:hover {
+    box-shadow: 0 8px 20px rgba(74, 53, 96, 0.16);
+  }
+
+  .card .icon img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
+  }
+
+  .daily-reminder {
+    margin-top: 22px;
+    background: #eccbe0;
+    border-radius: 16px;
+    padding: 18px 24px;
+    box-shadow: 0 4px 12px rgba(74, 53, 96, 0.1);
+  }
+
+  .daily-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: "Playfair Display", serif;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--plum);
+  }
+
+  .daily-head svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .daily-reminder p {
+    margin-top: 8px;
+    padding-left: 26px;
+    font-size: 12px;
+    color: #5e4873;
+  }
+
+  .daily-question {
+    margin-top: 18px;
+    background: #fff;
+    border: 1px solid var(--lav);
+    border-radius: 16px;
+    padding: 20px 24px;
+    box-shadow: 0 4px 12px rgba(74, 53, 96, 0.08);
+  }
+
+  .daily-question-prompt {
+    margin: 10px 0 10px 26px;
+    font-size: 12px;
+    color: var(--plum);
+  }
+
+  .daily-question-form {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-left: 26px;
+  }
+
+  .daily-question-input {
+    flex: 1;
+    height: 42px;
+    padding: 0 16px;
+    border: 1px solid var(--lav);
+    border-radius: 12px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--plum);
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(74, 53, 96, 0.05);
+  }
+
+  .daily-question-input::placeholder {
+    color: #b7a7c7;
+  }
+
+  .daily-question-submit {
+    height: 42px;
+    padding: 0 28px;
+    border: 0;
+    border-radius: 12px;
+    background: #eccbe0;
+    color: var(--plum);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(74, 53, 96, 0.1);
+    transition: background 0.15s ease;
+  }
+
+  .daily-question-submit:hover {
+    background: #e2b8d3;
+  }
+
+  .daily-question-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .daily-question-status {
+    margin: 8px 0 0 26px;
+    font-size: 12px;
+    color: #1f6f4a;
+  }
+
+  .daily-question-status.is-error {
+    color: #b3354f;
+  }
+
+  @media (max-width: 640px) {
+    .daily-reminder p,
+    .daily-question-prompt,
+    .daily-question-form,
+    .daily-question-status {
+      padding-left: 0;
+      margin-left: 0;
+    }
+
+    .daily-question-form {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }

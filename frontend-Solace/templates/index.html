@@ -140,20 +140,11 @@
     <main class="main-content">
       <!-- Top Bar with 1-Click Role Switcher -->
       <header class="top-header">
-        <div style="position: relative;">
-          <div class="user-pill {% if role == 'admin' %}admin-pill{% endif %}" onclick="document.getElementById('roleMenu').classList.toggle('show-menu')">
-            <div class="user-avatar {% if role == 'admin' %}admin-avatar{% endif %}"></div>
-            <div class="user-details">
-              <span class="user-name">{{ user.display_name }}</span>
-              <span class="user-role">{{ user.role }} ▾</span>
-            </div>
-          </div>
-
-          <div id="roleMenu" class="role-switcher-dropdown">
-            <div class="dropdown-header">Switch Role</div>
-            <a href="/client" class="{% if role == 'client' %}active-role{% endif %}">👤 Client View</a>
-            <a href="/therapist" class="{% if role == 'therapist' %}active-role{% endif %}">🩺 Therapist View</a>
-            <a href="/admin" class="{% if role == 'admin' %}active-role{% endif %}">🛡️ Administrator View</a>
+        <div class="user-pill {% if role == 'admin' %}admin-pill{% endif %}">
+          <div class="user-avatar {% if role == 'admin' %}admin-avatar{% endif %}"></div>
+          <div class="user-details">
+            <span class="user-name">{{ user.display_name }}</span>
+            <span class="user-role">{{ user.role }}</span>
           </div>
         </div>
       </header>
@@ -389,15 +380,5 @@
       {% endif %}
     </main>
   </div>
-  <script>
-    // Close role switcher when clicking outside
-    document.addEventListener('click', function(e) {
-      const menu = document.getElementById('roleMenu');
-      const pill = document.querySelector('.user-pill');
-      if (menu && pill && !pill.contains(e.target) && !menu.contains(e.target)) {
-        menu.classList.remove('show-menu');
-      }
-    });
-  </script>
 </body>
 </html>

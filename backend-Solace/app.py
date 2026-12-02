@@ -406,8 +406,35 @@ def migrate_booking_rows():
     db.session.commit()
 
 
+def ensure_user_presence_column():
+    from sqlalchemy import inspect, text
+    inspector = inspect(db.engine)
+    user_cols = {col["name"] for col in inspector.get_columns("users")}
+    if "last_seen_at" not in user_cols:
+        db.session.execute(text("ALTER TABLE users ADD COLUMN last_seen_at DATETIME"))
+    conv_cols = {col["name"] for col in inspector.get_columns("conversations")}
+    if "conversation_type" not in conv_cols:
+        db.session.execute(text("ALTER TABLE conversations ADD COLUMN conversation_type VARCHAR(20) NOT NULL DEFAULT 'peer'"))
+    if "appointment_id" not in conv_cols:
+        db.session.execute(text("ALTER TABLE conversations ADD COLUMN appointment_id INTEGER REFERENCES appointments(id)"))
+    db.session.commit()
+
+
+@app.before_request
+def track_user_presence():
+    if request.path.startswith("/static/") or request.path in {"/styles.css", "/solace-logo-pnjee.png", "/sean-pages.js"}:
+        return
+    user = current_user()
+    if user and user.status == "active":
+        now = datetime.utcnow()
+        if not user.last_seen_at or (now - user.last_seen_at).total_seconds() >= 30:
+            user.last_seen_at = now
+            db.session.commit()
+
+
 with app.app_context():
     db.create_all()
+    ensure_user_presence_column()
     migrate_booking_rows()
 
 # ==========================================

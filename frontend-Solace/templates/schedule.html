@@ -52,6 +52,22 @@
   <section class="panel time-card">
     <h2 class="card-title time-card-title">Select Time:</h2>
     <div class="time-slots" id="timeSlotsContainer"></div>
+
+    <div class="session-type-section">
+      <div class="session-type-header">
+        <span class="session-type-heading">Session Type</span>
+        {% if not has_office %}
+        <span class="session-type-note">Online only (no office listed)</span>
+        {% endif %}
+      </div>
+      <div class="session-type-options" id="sessionTypeOptions" role="radiogroup" aria-label="Session Type">
+        {% for st in allowed_session_types %}
+        <button type="button" class="session-type-pill{% if loop.first %} is-selected{% endif %}" data-session-type="{{ st }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
+          {{ st }}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
   </section>
 
 </div>
@@ -101,7 +117,7 @@
 
         <div>
           <span class="summary-label">Session Type:</span>
-          <span class="summary-value">Online Consultation</span>
+          <span class="summary-value" id="summarySessionTypeLabel">{{ allowed_session_types[0] if allowed_session_types else 'Video Call' }}</span>
         </div>
       </div>
 
@@ -153,7 +169,7 @@
 
       <div class="modal-details-row">
         <span class="modal-details-label">Session Type</span>
-        <span class="modal-details-value">Online Consultation</span>
+        <span class="modal-details-value" id="modalSessionTypeLabel">{{ allowed_session_types[0] if allowed_session_types else 'Video Call' }}</span>
       </div>
 
     </div>
@@ -225,8 +241,14 @@
 
   var THERAPIST_ID = {{ (therapist.user_id if therapist else None) | tojson }};
   var THERAPIST_NAME = {{ (therapist.user.name if therapist and therapist.user else 'Available Therapist') | tojson }};
+  var ALLOWED_SESSION_TYPES = {{ allowed_session_types | tojson }};
 
-  var DEFAULT_DATE = new Date(2027, 0, 7);
+  function startOfDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+
+  var today = startOfDay(new Date());
+  var DEFAULT_DATE = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
   var DEFAULT_TIME = '10:00 AM';
   var DASHBOARD_URL = '/client';
   var bookedTimes = new Set();
@@ -239,18 +261,11 @@
     return document.getElementById(id);
   }
 
-  function startOfDay(date) {
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  }
-
-  var today = startOfDay(new Date());
-
-  // Prevent the default date from being in the past.
-  var selectedDate = DEFAULT_DATE >= today
-    ? DEFAULT_DATE
-    : new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-
+  var selectedDate = DEFAULT_DATE;
   var selectedTime = DEFAULT_TIME;
+  var selectedSessionType = (ALLOWED_SESSION_TYPES && ALLOWED_SESSION_TYPES.length)
+    ? ALLOWED_SESSION_TYPES[0]
+    : 'Video Call';
   var viewYear = selectedDate.getFullYear();
   var viewMonth = selectedDate.getMonth();
 
@@ -430,10 +445,16 @@
 
     $('summaryDateLabel').textContent = dateText;
     $('summaryTimeLabel').textContent = selectedTime;
+    if ($('summarySessionTypeLabel')) {
+      $('summarySessionTypeLabel').textContent = selectedSessionType;
+    }
 
     // Keep the popup details synchronized with the selections.
     $('modalDateLabel').textContent = dateText;
     $('modalTimeLabel').textContent = selectedTime;
+    if ($('modalSessionTypeLabel')) {
+      $('modalSessionTypeLabel').textContent = selectedSessionType;
+    }
   }
 
   /* =========================================================
@@ -479,7 +500,7 @@
             therapist_id: THERAPIST_ID,
             scheduled_at: scheduledAt,
             duration_minutes: 50,
-            session_type: 'Online consultation'
+            session_type: selectedSessionType
           })
         });
         var data = await res.json();
@@ -576,6 +597,21 @@
       renderTimeSlots();
       updateSummary();
     });
+
+    // Select session type.
+    if ($('sessionTypeOptions')) {
+      $('sessionTypeOptions').addEventListener('click', function (event) {
+        var pill = event.target.closest('.session-type-pill');
+        if (!pill) return;
+        selectedSessionType = pill.getAttribute('data-session-type');
+        $('sessionTypeOptions').querySelectorAll('.session-type-pill').forEach(function (el) {
+          var isSelected = el === pill;
+          el.classList.toggle('is-selected', isSelected);
+          el.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+        });
+        updateSummary();
+      });
+    }
 
     // Initialize the popup interactions.
     setupPopups();

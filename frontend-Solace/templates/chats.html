@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chats.css') }}">
 
     <h1>Messages</h1>
-    <p class="sub">Anonymous peer chat</p>
+    <p class="sub">Peer conversations and booked therapy sessions</p>
 
     <!-- Contacts (left) and chat window (right) -->
     <div class="chat-layout" id="chat-layout" data-user-id="{{ user.id }}">
@@ -22,13 +22,45 @@
           <span>New Chat</span>
         </button>
 
-        <div class="contacts-list" id="contacts-list-container"></div>
+        <div class="contacts-sections">
+          <div class="contacts-group">
+            <div class="chat-section-label">Normal Chat</div>
+            <div class="contacts-list" id="normal-contacts-list"></div>
+          </div>
+
+          <div class="contacts-group">
+            <div class="chat-section-header">
+              <span class="chat-section-label">Booked Sessions</span>
+              <button type="button" class="demo-unlock-btn" id="demo-unlock-btn" aria-pressed="false" title="Preview locked session chats and video rooms before the scheduled time">Demo Unlock</button>
+            </div>
+            <div class="contacts-list" id="session-contacts-list"></div>
+            <p class="locked-sessions-note" id="locked-sessions-note" hidden></p>
+          </div>
+        </div>
       </section>
 
       <!-- Chat window -->
       <section class="chat-window">
         <header class="chat-window-header">
-          <h2 class="chat-title" id="active-chat-title">Select a conversation</h2>
+          <div class="chat-header-person">
+            <div class="chat-avatar-wrap" id="active-chat-avatar-wrap" hidden>
+              <div class="avatar-sm" id="active-chat-avatar"></div>
+              <span class="chat-presence-dot" id="active-chat-dot"></span>
+            </div>
+            <div>
+              <h2 class="chat-title" id="active-chat-title">Select a conversation</h2>
+              <p class="chat-subtitle" id="active-chat-subtitle"></p>
+            </div>
+          </div>
+          <div class="chat-header-actions">
+            <a class="video-call-btn" id="active-video-btn" href="#" hidden>
+              <svg class="icon-xs" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>Join Video Call</span>
+            </a>
+            <span class="session-header-badge" id="active-session-badge" hidden></span>
+          </div>
         </header>
 
         <!-- Message bubbles -->
@@ -119,17 +151,18 @@
       </div>
       <h3 class="modal-title" id="new-chat-modal-title">Start a New Conversation</h3>
     </div>
-    <p class="modal-description">Choose a certified counselor or enter an anonymous partner handle to begin a private, secure dialogue.</p>
+    <p class="modal-description">Search for another client or a therapist by typing a letter or name.</p>
 
     <form id="new-chat-form">
       <div class="modal-fields">
-        <div>
-          <label class="modal-label" for="new-chat-input-name">Partner or Counselor</label>
-          <input class="text-field" id="new-chat-input-name" type="text" placeholder="e.g. Dr. Marianne Wells or Anonymous 412" required>
+        <div class="candidate-search-wrap">
+          <label class="modal-label" for="new-chat-input-name">Find Person</label>
+          <input class="text-field" id="new-chat-input-name" type="text" placeholder="Type a letter or name (e.g. M, Alex, Elena)..." autocomplete="off" required>
+          <div class="candidate-suggestions" id="new-chat-suggestions" role="listbox" hidden></div>
         </div>
         <div>
           <label class="modal-label" for="new-chat-input-intro">Initial Topic or Message (Optional)</label>
-          <input class="text-field" id="new-chat-input-intro" type="text" placeholder="e.g. Seeking guidance regarding work stress...">
+          <input class="text-field" id="new-chat-input-intro" type="text" placeholder="e.g. Hey! Anyone up for a quick chat?">
         </div>
       </div>
 

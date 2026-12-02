@@ -1,3 +1,4 @@
+from datetime import datetime
 import json
 import os
 import re
@@ -52,6 +53,10 @@ def register():
 
 @auth_bp.get("/logout")
 def logout_page():
+    user = current_user()
+    if user:
+        user.last_seen_at = None
+        db.session.commit()
     session.clear()
     return redirect("/")
 
@@ -89,6 +94,9 @@ def api_login():
         return jsonify(error="Your therapist account is awaiting admin verification."), 403
     if user.status != "active":
         return jsonify(error="This account is currently inactive."), 403
+
+    user.last_seen_at = datetime.utcnow()
+    db.session.commit()
 
     token = session.get("csrf_token") or secrets.token_urlsafe(32)
     session.clear()
@@ -131,6 +139,7 @@ def api_register():
             password_hash=generate_password_hash(password),
             role="client",
             status="active",
+            last_seen_at=datetime.utcnow(),
         )
         db.session.add(user)
         db.session.flush()
@@ -231,5 +240,9 @@ def api_register():
 @auth_bp.post("/api/auth/logout")
 @csrf_required
 def api_logout():
+    user = current_user()
+    if user:
+        user.last_seen_at = None
+        db.session.commit()
     session.clear()
     return jsonify(ok=True, redirect="/")

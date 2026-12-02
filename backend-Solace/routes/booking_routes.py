@@ -2,8 +2,14 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 from extensions import db
-from models import Appointment, TherapistAvailability, TherapistProfile, User
+from models import Appointment, Conversation, TherapistAvailability, TherapistProfile, User
 from auth_helpers import current_user, csrf_required, role_required
+from session_helpers import (
+    ensure_meeting_link,
+    is_video_session,
+    normalize_session_type,
+    therapist_has_office,
+)
 
 booking_bp = Blueprint("booking", __name__, url_prefix="/api/bookings")
 legacy_booking_bp = Blueprint("legacy_booking", __name__)
@@ -35,7 +41,10 @@ def serialize(item):
             scheduled_at = None
     return {"id": item.id, "client_id": item.client_id, "therapist_id": item.therapist_id,
             "scheduled_at": scheduled_at, "duration_minutes": item.duration_minutes,
-            "status": (item.status or "pending").lower(), "session_type": item.session_type, "notes": item.notes}
+            "status": (item.status or "pending").lower(), "session_type": item.session_type,
+            "meeting_link": item.meeting_link,
+            "video_url": f"/sessions/{item.id}/video" if (is_video_session(item) and (item.status or "").lower() == "confirmed") else None,
+            "notes": item.notes}
 
 
 @booking_bp.get("")
@@ -58,7 +67,8 @@ def get_availability():
     except ValueError:
         return jsonify(error="Invalid date format. Use YYYY-MM-DD."), 400
     therapist = db.session.get(User, therapist_id)
-    if not therapist or therapist.role != "therapist" or therapist.status != "active" or not TherapistProfile.query.filter_by(user_id=therapist_id, is_listed=True).first():
+    therapist_profile = TherapistProfile.query.filter_by(user_id=therapist_id, is_listed=True).first()
+    if not therapist or therapist.role != "therapist" or therapist.status != "active" or not therapist_profile:
         return jsonify(error="Therapist is unavailable."), 404
     booked = Appointment.query.filter(
         Appointment.therapist_id == therapist_id,
@@ -87,8 +97,15 @@ def create_booking():
     if requested_time <= datetime.now(timezone.utc):
         return jsonify(error="Choose a future appointment time."), 400
     therapist = db.session.get(User, therapist_id)
-    if not therapist or therapist.role != "therapist" or therapist.status != "active" or not TherapistProfile.query.filter_by(user_id=therapist_id, is_listed=True).first():
+    therapist_profile = TherapistProfile.query.filter_by(user_id=therapist_id, is_listed=True).first()
+    if not therapist or therapist.role != "therapist" or therapist.status != "active" or not therapist_profile:
         return jsonify(error="Therapist is unavailable."), 404
+
+    session_type = normalize_session_type(payload.get("session_type"))
+    if not session_type:
+        return jsonify(error="Choose a valid session type: Chat, Video Call, or In-Person."), 400
+    if session_type == "In-Person" and not therapist_has_office(therapist_profile):
+        return jsonify(error="This therapist only offers online Chat or Video Call sessions."), 400
 
     scheduled_local = requested_time.astimezone(MANILA_TIME)
     windows = TherapistAvailability.query.filter_by(
@@ -130,10 +147,24 @@ def create_booking():
         therapist_name=therapist.name, client_email=user.email,
         date=scheduled_local.date().isoformat(), time=scheduled_local.strftime("%I:%M %p").lstrip("0"),
         scheduled_at=requested_time.isoformat(), duration_minutes=duration, status="Pending",
-        session_type=str(payload.get("session_type", "Online consultation"))[:80],
+        session_type=session_type,
         notes=str(payload.get("notes", ""))[:2000],
     )
     db.session.add(item)
+    db.session.flush()
+    session_conv = Conversation.query.filter_by(client_id=user.id, therapist_id=therapist.id).first()
+    if session_conv:
+        session_conv.conversation_type = "session"
+        session_conv.appointment_id = item.id
+    else:
+        db.session.add(
+            Conversation(
+                client_id=user.id,
+                therapist_id=therapist.id,
+                conversation_type="session",
+                appointment_id=item.id,
+            )
+        )
     db.session.commit()
     return jsonify(booking=serialize(item)), 201
 
@@ -157,6 +188,8 @@ def change_status(booking_id):
     if status not in allowed:
         return jsonify(error="Invalid booking status transition."), 400
     item.status = status.title()
+    if item.status == "Confirmed":
+        ensure_meeting_link(item)
     db.session.commit()
     return jsonify(booking=serialize(item))
 
@@ -180,5 +213,7 @@ def update_legacy_booking(booking_id):
     if requested not in allowed:
         return jsonify(error="Invalid appointment status transition."), 400
     item.status = requested.title()
+    if item.status == "Confirmed":
+        ensure_meeting_link(item)
     db.session.commit()
-    return jsonify(id=item.id, status=item.status)
+    return jsonify(id=item.id, status=item.status, meeting_link=item.meeting_link)

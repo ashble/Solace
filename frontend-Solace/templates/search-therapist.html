@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/search-therapist.css') }}">
 
 <h1>Search Therapist</h1>
-<p class="sub">Browse verified professionals and book an appointment</p>
+<p class="sub">Browse verified professionals — active online therapists appear first</p>
 
 <section class="search-filter-row">
   <div class="search-input-wrap">
@@ -15,6 +15,12 @@
     <input type="search" placeholder="Search therapist by name, specialty, or language" class="search-input" id="therapistSearch" aria-label="Search therapists">
   </div>
 
+  <select class="filter-select" id="onlineStatusFilter" aria-label="Filter by online status">
+    <option value="all">All Statuses</option>
+    <option value="online">Online Now</option>
+    <option value="offline">Offline</option>
+  </select>
+
   <select class="filter-select" id="sessionTypeFilter" aria-label="Filter by session location">
     <option value="all">All Locations</option>
     <option value="online">Online</option>
@@ -22,7 +28,7 @@
   </select>
 
   <select class="filter-select" id="sortByFilter" aria-label="Sort therapists">
-    <option value="recommended">Sort: A–Z</option>
+    <option value="recommended">Sort: Online First</option>
     <option value="fee-asc">Fee: Low to High</option>
     <option value="fee-desc">Fee: High to Low</option>
   </select>
@@ -32,14 +38,15 @@
   {% for therapist in therapists %}
   <article class="therapist-card-horizontal"
     data-name="{{ therapist.name|lower }}"
+    data-online="{{ '1' if therapist.is_online else '0' }}"
     data-location="{{ (therapist.location or 'online')|lower }}"
     data-fee="{{ therapist.session_fee if therapist.session_fee is not none else 999999 }}">
     <div class="card-left-col">
       <div class="avatar-wrapper">
         <div class="therapist-avatar">{{ therapist.name[:2]|upper }}</div>
-        <span class="status-dot" title="Available"></span>
+        <span class="status-dot{% if not therapist.is_online %} is-offline{% endif %}" title="{{ therapist.status_label }}"></span>
       </div>
-      <span class="availability-pill">Available</span>
+      <span class="availability-pill{% if not therapist.is_online %} is-offline{% endif %}">{{ therapist.status_label }}</span>
     </div>
 
     <div class="card-center-col">
@@ -84,7 +91,7 @@
   {% if therapists %}
   <div class="therapists-empty" id="noFilterMatches" hidden>
     <h2>No matching therapists</h2>
-    <p class="therapists-empty-copy">Try adjusting your search keywords or location filter.</p>
+    <p class="therapists-empty-copy">Try adjusting your search keywords, online status, or location filter.</p>
   </div>
   {% endif %}
 </section>
@@ -101,6 +108,7 @@
 
   const list = document.getElementById('therapistCardsList');
   const searchInput = document.getElementById('therapistSearch');
+  const onlineFilter = document.getElementById('onlineStatusFilter');
   const locationFilter = document.getElementById('sessionTypeFilter');
   const sortFilter = document.getElementById('sortByFilter');
   const noMatches = document.getElementById('noFilterMatches');
@@ -108,21 +116,25 @@
 
   function updateTherapists() {
     const q = (searchInput?.value || '').trim().toLowerCase();
+    const onlineVal = onlineFilter?.value || 'all';
     const loc = locationFilter?.value || 'all';
     const sortBy = sortFilter?.value || 'recommended';
 
     const sorted = [...cards].sort((a, b) => {
       if (sortBy === 'fee-asc') return Number(a.dataset.fee) - Number(b.dataset.fee);
       if (sortBy === 'fee-desc') return Number(b.dataset.fee) - Number(a.dataset.fee);
-      return a.dataset.name.localeCompare(b.dataset.name);
+      const onlineDiff = Number(b.dataset.online) - Number(a.dataset.online);
+      return onlineDiff !== 0 ? onlineDiff : a.dataset.name.localeCompare(b.dataset.name);
     });
 
     let visibleCount = 0;
     sorted.forEach((card) => {
       list.insertBefore(card, noMatches);
       const matchesQuery = !q || card.textContent.toLowerCase().includes(q);
+      const isOnline = card.dataset.online === '1';
+      const matchesOnline = onlineVal === 'all' || (onlineVal === 'online' ? isOnline : !isOnline);
       const matchesLoc = loc === 'all' || (card.dataset.location || '').includes(loc);
-      const show = matchesQuery && matchesLoc;
+      const show = matchesQuery && matchesOnline && matchesLoc;
       card.style.display = show ? 'grid' : 'none';
       if (show) visibleCount += 1;
     });
@@ -133,6 +145,7 @@
   }
 
   searchInput?.addEventListener('input', updateTherapists);
+  onlineFilter?.addEventListener('change', updateTherapists);
   locationFilter?.addEventListener('change', updateTherapists);
   sortFilter?.addEventListener('change', updateTherapists);
 })();

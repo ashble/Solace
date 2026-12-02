@@ -8,10 +8,13 @@ class Conversation(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     client_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     therapist_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    conversation_type = db.Column(db.String(20), nullable=False, default="peer")
+    appointment_id = db.Column(db.Integer, db.ForeignKey("appointments.id"), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     __table_args__ = (db.UniqueConstraint("client_id", "therapist_id", name="uq_conversation_participants"),)
     client = db.relationship("User", foreign_keys=[client_id])
     therapist = db.relationship("User", foreign_keys=[therapist_id])
+    appointment = db.relationship("Appointment", foreign_keys=[appointment_id])
     messages = db.relationship("Message", backref="conversation", lazy=True, cascade="all, delete-orphan")
 
 

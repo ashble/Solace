@@ -6,3 +6,4 @@ from .appointment import Appointment
 from .conversation import Conversation, Message
 from .user_profile import UserProfile
 from .therapist_availability import TherapistAvailability
+from .daily_reflection import DailyReflection

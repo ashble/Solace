@@ -118,6 +118,10 @@
   border: 2.5px solid #fff;
 }
 
+.status-dot.is-offline {
+  background: #b9b1c4;
+}
+
 .availability-pill {
   font-size: 11px;
   font-weight: 600;
@@ -126,6 +130,11 @@
   padding: 3px 10px;
   border-radius: 999px;
   white-space: nowrap;
+}
+
+.availability-pill.is-offline {
+  color: var(--muted);
+  background: #f3eff8;
 }
 
 .card-center-col {
