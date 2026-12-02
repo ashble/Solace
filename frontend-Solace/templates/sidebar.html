@@ -31,10 +31,7 @@
       {% else %}
         <a href="/therapist" class="{{ 'active' if active_tab == 'dashboard' }}"><img class="nav-icon" src="{{ icons }}home.png" alt="">Dashboard</a>
         <a href="/chats" class="{{ 'active' if active_tab == 'messages' }}"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Messages</a>
-        <a href="/therapist/sessions" class="{{ 'active' if active_tab == 'sessions' }}"><img class="nav-icon" src="{{ icons }}sessions.png" alt="">My Sessions</a>
-        <a href="/therapist/bookings" class="{{ 'active' if active_tab == 'bookings' }}"><img class="nav-icon" src="{{ icons }}schedule.png" alt="">Bookings</a>
         <a href="/therapist/appointments" class="{{ 'active' if active_tab == 'appointments' }}"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Appointments</a>
-        <a href="/therapist/history" class="{{ 'active' if active_tab == 'history' }}"><img class="nav-icon" src="{{ icons }}session-history.png" alt="">Session History</a>
         <a href="/therapist/clients" class="{{ 'active' if active_tab == 'clients' }}"><img class="nav-icon" src="{{ icons }}clients.png" alt="">My Clients</a>
       {% endif %}
 

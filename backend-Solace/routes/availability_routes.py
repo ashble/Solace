@@ -124,6 +124,45 @@ def replace_own_availability():
                for other_day, other_start, other_end in parsed[:index]):
             return jsonify(error="Availability windows on the same day cannot overlap."), 400
 
+    now_utc = datetime.now(UTC)
+    active_appts = Appointment.query.filter(
+        Appointment.therapist_id == user.id,
+        db.func.lower(Appointment.status).in_(["pending", "confirmed"]),
+    ).order_by(Appointment.scheduled_at.asc(), Appointment.id.asc()).all()
+
+    conflicts = []
+    for appt in active_appts:
+        try:
+            start_utc = _appointment_start(appt)
+        except (TypeError, ValueError):
+            continue
+        end_utc = start_utc + timedelta(minutes=appt.duration_minutes or 50)
+        if end_utc <= now_utc:
+            continue
+        start_local = start_utc.astimezone(MANILA_TIME)
+        end_local = end_utc.astimezone(MANILA_TIME)
+        fits = any(
+            w_day == start_local.weekday()
+            and w_start <= start_local.time()
+            and end_local.date() == start_local.date()
+            and end_local.time() <= w_end
+            for w_day, w_start, w_end in parsed
+        )
+        if not fits:
+            conflicts.append({
+                "appointment_id": appt.id,
+                "client": appt.client_name or (f"Client #{appt.client_id}" if appt.client_id else "Client"),
+                "date": appt.date,
+                "time": appt.time,
+                "status": appt.status,
+            })
+
+    if conflicts:
+        return jsonify(
+            error="Cannot save availability because it conflicts with existing appointments. Please resolve them in Appointments first.",
+            conflicts=conflicts,
+        ), 409
+
     TherapistAvailability.query.filter_by(therapist_id=user.id).delete(synchronize_session=False)
     db.session.add_all([
         TherapistAvailability(therapist_id=user.id, weekday=weekday,

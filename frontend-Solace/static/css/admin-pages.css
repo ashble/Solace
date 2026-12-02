@@ -131,12 +131,13 @@
 
 .filter-select {
   height: 40px;
-  border: 1px solid var(--lav);
+  border: 1px solid var(--lav-deep);
   border-radius: 10px;
-  padding: 0 12px;
-  background: #fff;
+  padding: 8px 34px 8px 14px;
+  background-color: #fff;
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   color: var(--plum);
   cursor: pointer;
 }
@@ -309,11 +310,12 @@
 
 .fw-status-select {
   height: 38px;
-  border: 1px solid var(--lav);
-  border-radius: 8px;
-  padding: 0 10px;
+  border: 1px solid var(--lav-deep);
+  border-radius: 10px;
+  padding: 8px 34px 8px 14px;
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   color: var(--plum);
 }
 

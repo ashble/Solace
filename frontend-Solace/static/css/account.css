@@ -177,7 +177,18 @@
 }
 
 .form-field input,
-.form-field select,
+.form-field select {
+  width: 100%;
+  padding: 8px 34px 8px 14px;
+  border: 1px solid var(--lav-deep);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--plum);
+  background-color: #fff;
+}
+
 .form-field textarea {
   width: 100%;
   padding: 10px 12px;
@@ -271,5 +282,172 @@
 
   .profile-actions {
     align-items: flex-start;
+  }
+}
+
+/* ---- Therapist Weekly Availability Editor ---- */
+.avail-panel {
+  margin-top: 20px;
+}
+
+.avail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.avail-header h2 {
+  font-family: "Playfair Display", serif;
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--plum);
+}
+
+.avail-sub {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.avail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.avail-day-row {
+  border: 1px solid var(--lav);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: #fff;
+  display: grid;
+  grid-template-columns: 160px 1fr auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.avail-day-row.is-disabled {
+  background: #faf7fd;
+  border-color: #ece2f6;
+}
+
+.avail-day-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--plum);
+  cursor: pointer;
+  min-height: 38px;
+}
+
+.avail-day-toggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--plum);
+  cursor: pointer;
+}
+
+.avail-day-badge {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #e5f7ea;
+  color: #1f6f4a;
+}
+
+.avail-day-row.is-disabled .avail-day-badge {
+  background: #f0ebf6;
+  color: var(--muted);
+}
+
+.avail-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.avail-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.avail-sep {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.avail-unavail-text {
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+}
+
+.avail-btn-sm {
+  border: 1px solid var(--lav);
+  background: #f6effc;
+  color: var(--plum);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.avail-btn-sm:hover:not(:disabled) {
+  background: #eadff6;
+}
+
+.avail-btn-sm.is-remove {
+  background: #fde8ec;
+  border-color: #f6cad3;
+  color: #a92b45;
+}
+
+.avail-conflicts {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fde8ec;
+  border: 1px solid #f4c2cc;
+  color: #8f2239;
+  font-size: 12px;
+}
+
+.avail-conflicts ul {
+  margin: 6px 0 6px 18px;
+}
+
+.avail-conflicts a {
+  color: #6b1427;
+  font-weight: 600;
+}
+
+.avail-footer {
+  margin-top: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 780px) {
+  .avail-day-row {
+    grid-template-columns: 1fr;
   }
 }

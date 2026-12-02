@@ -1,9 +1,19 @@
 from datetime import date, timedelta
-from flask import Blueprint, render_template
-from models import Appointment
+from flask import Blueprint, abort, redirect, render_template, request, url_for
+from extensions import db
+from models import Appointment, Conversation
 from auth_helpers import current_user, role_required
+from session_helpers import is_video_session, session_window_state
 
 therapist_bp = Blueprint("therapist", __name__)
+
+
+def _client_display_name(item):
+    if item.client_name:
+        return item.client_name
+    if item.client_id:
+        return f"Client #{item.client_id}"
+    return "Client"
 
 
 def next_appointment(therapist_id):
@@ -42,8 +52,8 @@ def therapist_dashboard():
 
     status_map = {"Confirmed": "Approved", "Pending": "Pending"}
 
-    with get_db() as db:
-        rows = db.execute(
+    with get_db() as db_conn:
+        rows = db_conn.execute(
             "SELECT * FROM appointments WHERE therapist_id = ? ORDER BY created_at DESC LIMIT 3",
             (user_record.id,),
         ).fetchall()
@@ -82,86 +92,37 @@ def _format_rows(items):
 @therapist_bp.route("/therapist/bookings")
 @role_required("therapist")
 def therapist_bookings():
-    user = current_user()
-    items = Appointment.query.filter_by(therapist_id=user.id).order_by(Appointment.scheduled_at.desc()).all()
-    bookings = _format_rows(items)
-    page_user = {"name": user.name, "display_name": user.name, "role": "Therapist"}
-    return render_template(
-        "Bookings.html",
-        role="therapist",
-        active_tab="bookings",
-        active_page="bookings",
-        page_title="Bookings",
-        page_subtitle="Accept or decline incoming session requests",
-        bookings=bookings,
-        user=page_user,
-    )
+    return redirect(url_for("therapist.therapist_appointments", tab="requests"))
 
 
 @therapist_bp.route("/therapist/sessions")
 @role_required("therapist")
 def therapist_sessions():
-    user = current_user()
-    items = (
-        Appointment.query
-        .filter_by(therapist_id=user.id)
-        .filter(Appointment.status.in_(["Confirmed", "Pending"]))
-        .order_by(Appointment.scheduled_at.asc())
-        .all()
-    )
-    bookings = _format_rows(items)
-    page_user = {"name": user.name, "display_name": user.name, "role": "Therapist"}
-    return render_template(
-        "Bookings.html",
-        role="therapist",
-        active_tab="sessions",
-        active_page="sessions",
-        page_title="My Sessions",
-        page_subtitle="Active and upcoming therapy sessions",
-        bookings=bookings,
-        user=page_user,
-    )
+    return redirect(url_for("therapist.therapist_appointments", tab="upcoming"))
 
 
 @therapist_bp.route("/therapist/history")
 @role_required("therapist")
 def therapist_history():
-    user = current_user()
-    items = (
-        Appointment.query
-        .filter_by(therapist_id=user.id)
-        .filter(Appointment.status.in_(["Completed", "Cancelled"]))
-        .order_by(Appointment.scheduled_at.desc())
-        .all()
-    )
-    bookings = _format_rows(items)
-    page_user = {"name": user.name, "display_name": user.name, "role": "Therapist"}
-    return render_template(
-        "Bookings.html",
-        role="therapist",
-        active_tab="history",
-        active_page="history",
-        page_title="Session History",
-        page_subtitle="Past completed and cancelled sessions",
-        bookings=bookings,
-        user=page_user,
-    )
+    return redirect(url_for("therapist.therapist_appointments", tab="history"))
 
 
 @therapist_bp.route("/therapist/clients")
 @role_required("therapist")
 def therapist_clients():
+    from app import display_appointment_date
     user = current_user()
-    items = Appointment.query.filter_by(therapist_id=user.id).order_by(Appointment.scheduled_at.desc()).all()
+    items = Appointment.query.filter_by(therapist_id=user.id).order_by(Appointment.scheduled_at.desc(), Appointment.id.desc()).all()
     clients_map = {}
     for item in items:
-        key = item.client_id or item.client_email
+        display_name = _client_display_name(item)
+        key = item.client_id if item.client_id is not None else display_name
         if key not in clients_map:
             clients_map[key] = {
-                "name": item.client_name,
-                "email": item.client_email,
+                "client_id": item.client_id,
+                "name": display_name,
                 "sessions": 0,
-                "latest_date": item.date,
+                "latest_date": display_appointment_date(item.date),
                 "latest_time": item.time,
                 "latest_status": item.status,
             }
@@ -177,17 +138,61 @@ def therapist_clients():
     )
 
 
+@therapist_bp.route("/therapist/chat/<int:client_id>")
+@role_required("therapist")
+def open_client_chat(client_id):
+    user = current_user()
+    has_appt = Appointment.query.filter_by(therapist_id=user.id, client_id=client_id).first()
+    conv = Conversation.query.filter_by(client_id=client_id, therapist_id=user.id).first()
+    if not has_appt and not conv:
+        abort(403)
+
+    active_appt = (
+        Appointment.query
+        .filter(
+            Appointment.client_id == client_id,
+            Appointment.therapist_id == user.id,
+            db.func.lower(Appointment.status).notin_(["cancelled", "declined"]),
+        )
+        .order_by(Appointment.scheduled_at.desc(), Appointment.id.desc())
+        .first()
+    )
+
+    if not conv:
+        conv = Conversation(
+            client_id=client_id,
+            therapist_id=user.id,
+            conversation_type="session" if active_appt else "peer",
+            appointment_id=active_appt.id if active_appt else None,
+        )
+        db.session.add(conv)
+        db.session.commit()
+    elif active_appt and (conv.conversation_type != "session" or conv.appointment_id is None):
+        conv.conversation_type = "session"
+        conv.appointment_id = active_appt.id
+        db.session.commit()
+
+    return redirect(f"/chats?conversation_id={conv.id}")
+
+
 @therapist_bp.route("/therapist/appointments")
 @role_required("therapist")
 def therapist_appointments():
     user = current_user()
-    items = Appointment.query.filter_by(therapist_id=user.id).order_by(Appointment.scheduled_at).all()
+    requested_tab = str(request.args.get("tab", "requests")).strip().lower()
+    initial_tab = requested_tab if requested_tab in {"requests", "upcoming", "history"} else "requests"
+
+    items = Appointment.query.filter_by(therapist_id=user.id).order_by(Appointment.scheduled_at.asc(), Appointment.id.asc()).all()
     appointments = _format_rows(items)
+    today_iso = date.today().isoformat()
     stats = {
-        "upcoming": sum(1 for item in items if item.status.lower() == "confirmed" and item.date >= date.today().isoformat()),
-        "pending": sum(1 for item in items if item.status.lower() == "pending"),
-        "active_users": len({item.client_id for item in items if item.client_id and item.status.lower() != "cancelled"}),
-        "next_session": next((item.time for item in items if item.status.lower() == "confirmed" and item.date >= date.today().isoformat()), "—"),
+        "upcoming": sum(1 for item in items if (item.status or "").lower() == "confirmed"),
+        "pending": sum(1 for item in items if (item.status or "").lower() == "pending"),
+        "active_users": len({item.client_id for item in items if item.client_id and (item.status or "").lower() not in {"cancelled", "declined"}}),
+        "next_session": next(
+            (item.time for item in items if (item.status or "").lower() == "confirmed" and item.date >= today_iso),
+            "—",
+        ),
     }
     page_user = {"name": user.name, "display_name": user.name, "role": "Therapist"}
     return render_template(
@@ -195,6 +200,7 @@ def therapist_appointments():
         role="therapist",
         active_tab="appointments",
         active_page="appointments",
+        initial_tab=initial_tab,
         appointments=appointments,
         stats=stats,
         user=page_user,
@@ -202,14 +208,46 @@ def therapist_appointments():
 
 
 def appointment_row(item):
+    status = item.status or "Pending"
+    status_lower = status.lower()
+    is_video = is_video_session(item)
+    is_confirmed = status_lower == "confirmed"
+    is_active_now, window_state, _, _ = session_window_state(item)
+
+    can_join_video = bool(is_confirmed and is_video and is_active_now)
+    video_url = f"/sessions/{item.id}/video" if (is_confirmed and is_video) else None
+    if not is_video:
+        video_note = ""
+    elif not is_confirmed:
+        video_note = "Available once confirmed"
+    elif is_active_now:
+        video_note = "Video room open"
+    elif window_state == "ended":
+        video_note = "Session window ended"
+    else:
+        video_note = "Opens 10 min before session"
+
+    if status_lower == "pending":
+        bucket = "requests"
+    elif status_lower == "confirmed":
+        bucket = "upcoming"
+    else:
+        bucket = "history"
+
     return {
         "id": item.id,
-        "client": item.client_name,
+        "client_id": item.client_id,
+        "client": _client_display_name(item),
         "therapist": item.therapist_name,
-        "client_email": item.client_email,
         "date": item.date,
         "time": item.time,
         "session_type": item.session_type,
-        "status": item.status,
+        "status": status,
+        "bucket": bucket,
         "notes": item.notes or "",
+        "is_video": is_video,
+        "can_join_video": can_join_video,
+        "video_url": video_url,
+        "video_window_state": window_state,
+        "video_note": video_note,
     }

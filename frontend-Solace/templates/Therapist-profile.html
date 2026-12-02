@@ -64,6 +64,27 @@
   </div>
 </section>
 
+<section class="account-panel avail-panel" id="weeklyAvailability" aria-labelledby="availHeading">
+  <div class="avail-header">
+    <div>
+      <h2 id="availHeading">Weekly Availability Schedule</h2>
+      <p class="avail-sub">Choose the days and hours clients can book sessions with you (Asia/Manila, UTC+8). Add multiple blocks per day for breaks.</p>
+    </div>
+    <a class="privacy-link" href="/therapist/appointments?tab=upcoming">View Upcoming Appointments ↗</a>
+  </div>
+
+  <div class="avail-list" id="availList" aria-live="polite">
+    <p class="avail-sub">Loading your saved availability…</p>
+  </div>
+
+  <div class="avail-conflicts" id="availConflicts" hidden></div>
+
+  <div class="avail-footer">
+    <span class="save-notice" id="availNotice" aria-live="polite"></span>
+    <button type="button" class="btn-plum" id="saveAvailBtn">Save Availability</button>
+  </div>
+</section>
+
 <dialog class="profile-dialog" id="profileEditor">
   <div class="dialog-head">
     <h2>Edit Professional Profile</h2>
@@ -162,6 +183,259 @@
       if (submitBtn) submitBtn.disabled = false;
     }
   });
+
+  // ---- Weekly Availability Editor ----
+  const DAYS = [
+    { weekday: 0, label: 'Monday' },
+    { weekday: 1, label: 'Tuesday' },
+    { weekday: 2, label: 'Wednesday' },
+    { weekday: 3, label: 'Thursday' },
+    { weekday: 4, label: 'Friday' },
+    { weekday: 5, label: 'Saturday' },
+    { weekday: 6, label: 'Sunday' }
+  ];
+
+  const TIME_OPTIONS = [];
+  for (let h = 6; h <= 22; h += 1) {
+    for (let m = 0; m < 60; m += 30) {
+      if (h === 22 && m > 0) continue;
+      const val = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+      const hour12 = h % 12 === 0 ? 12 : h % 12;
+      const mer = h >= 12 ? 'PM' : 'AM';
+      TIME_OPTIONS.push({ value: val, label: hour12 + ':' + String(m).padStart(2, '0') + ' ' + mer });
+    }
+  }
+
+  const availList = document.getElementById('availList');
+  const availNotice = document.getElementById('availNotice');
+  const availConflicts = document.getElementById('availConflicts');
+  const saveAvailBtn = document.getElementById('saveAvailBtn');
+
+  let schedule = DAYS.map((d) => ({ weekday: d.weekday, label: d.label, enabled: false, blocks: [] }));
+
+  function makeTimeSelect(selectedValue, ariaLabel, onChange) {
+    const sel = document.createElement('select');
+    sel.className = 'solace-select';
+    sel.setAttribute('aria-label', ariaLabel);
+    const options = TIME_OPTIONS.slice();
+    if (selectedValue && /^\d{2}:\d{2}$/.test(selectedValue) && !options.some((o) => o.value === selectedValue)) {
+      const parts = selectedValue.split(':').map(Number);
+      const h12 = parts[0] % 12 === 0 ? 12 : parts[0] % 12;
+      const mer = parts[0] >= 12 ? 'PM' : 'AM';
+      options.push({ value: selectedValue, label: h12 + ':' + String(parts[1]).padStart(2, '0') + ' ' + mer });
+      options.sort((a, b) => a.value.localeCompare(b.value));
+    }
+    options.forEach((opt) => {
+      const o = document.createElement('option');
+      o.value = opt.value;
+      o.textContent = opt.label;
+      if (opt.value === selectedValue) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', () => onChange(sel.value));
+    return sel;
+  }
+
+  function renderSchedule() {
+    if (!availList) return;
+    availList.textContent = '';
+
+    schedule.forEach((day) => {
+      const row = document.createElement('div');
+      row.className = 'avail-day-row' + (day.enabled ? '' : ' is-disabled');
+      row.dataset.weekday = String(day.weekday);
+
+      const left = document.createElement('div');
+      const toggleLabel = document.createElement('label');
+      toggleLabel.className = 'avail-day-toggle';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = day.enabled;
+      checkbox.setAttribute('aria-label', 'Enable ' + day.label);
+      checkbox.addEventListener('change', () => {
+        day.enabled = checkbox.checked;
+        if (day.enabled && day.blocks.length === 0) {
+          day.blocks.push({ start_time: '09:00', end_time: '17:00' });
+        }
+        renderSchedule();
+      });
+      const dayText = document.createElement('span');
+      dayText.textContent = day.label;
+      toggleLabel.appendChild(checkbox);
+      toggleLabel.appendChild(dayText);
+      left.appendChild(toggleLabel);
+
+      const badge = document.createElement('span');
+      badge.className = 'avail-day-badge';
+      badge.textContent = day.enabled ? 'Available' : 'Unavailable';
+      left.appendChild(badge);
+      row.appendChild(left);
+
+      const middle = document.createElement('div');
+      middle.className = 'avail-blocks';
+      if (!day.enabled) {
+        const unavail = document.createElement('div');
+        unavail.className = 'avail-unavail-text';
+        unavail.textContent = 'Unavailable — no booking slots generated';
+        middle.appendChild(unavail);
+      } else {
+        day.blocks.forEach((block, idx) => {
+          const blockEl = document.createElement('div');
+          blockEl.className = 'avail-block';
+          blockEl.appendChild(makeTimeSelect(block.start_time, day.label + ' start time ' + (idx + 1), (v) => { block.start_time = v; }));
+          const sep = document.createElement('span');
+          sep.className = 'avail-sep';
+          sep.textContent = 'to';
+          blockEl.appendChild(sep);
+          blockEl.appendChild(makeTimeSelect(block.end_time, day.label + ' end time ' + (idx + 1), (v) => { block.end_time = v; }));
+
+          const rmBtn = document.createElement('button');
+          rmBtn.type = 'button';
+          rmBtn.className = 'avail-btn-sm is-remove';
+          rmBtn.textContent = 'Remove';
+          rmBtn.setAttribute('aria-label', 'Remove interval ' + (idx + 1) + ' on ' + day.label);
+          rmBtn.addEventListener('click', () => {
+            day.blocks.splice(idx, 1);
+            if (day.blocks.length === 0) day.enabled = false;
+            renderSchedule();
+          });
+          blockEl.appendChild(rmBtn);
+          middle.appendChild(blockEl);
+        });
+      }
+      row.appendChild(middle);
+
+      const right = document.createElement('div');
+      if (day.enabled) {
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'avail-btn-sm';
+        addBtn.textContent = '+ Add Block';
+        addBtn.addEventListener('click', () => {
+          const last = day.blocks[day.blocks.length - 1];
+          const nextStart = last && last.end_time < '17:00' ? '13:00' : '09:00';
+          const nextEnd = nextStart === '13:00' ? '17:00' : '12:00';
+          day.blocks.push({ start_time: nextStart, end_time: nextEnd });
+          renderSchedule();
+        });
+        right.appendChild(addBtn);
+      }
+      row.appendChild(right);
+
+      availList.appendChild(row);
+    });
+  }
+
+  function showAvailError(msg, conflicts) {
+    if (availNotice) {
+      availNotice.textContent = msg;
+      availNotice.classList.add('is-error');
+    }
+    if (availConflicts) {
+      availConflicts.textContent = '';
+      if (conflicts && conflicts.length) {
+        const strong = document.createElement('strong');
+        strong.textContent = 'Conflicting appointments must be resolved in Appointments before saving:';
+        availConflicts.appendChild(strong);
+        const ul = document.createElement('ul');
+        conflicts.forEach((c) => {
+          const li = document.createElement('li');
+          li.textContent = `${c.date} · ${c.time} (${c.status}) — ${c.client}`;
+          ul.appendChild(li);
+        });
+        availConflicts.appendChild(ul);
+        const link = document.createElement('a');
+        link.href = '/therapist/appointments?tab=upcoming';
+        link.textContent = 'Go to Appointments to resolve conflicts →';
+        availConflicts.appendChild(link);
+        availConflicts.hidden = false;
+      } else {
+        availConflicts.hidden = true;
+      }
+    }
+  }
+
+  async function loadAvailability() {
+    try {
+      const res = await fetch('/api/therapists/me/availability', { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load availability.');
+      const windows = data.windows || [];
+      schedule = DAYS.map((d) => {
+        const blocks = windows
+          .filter((w) => w.weekday === d.weekday)
+          .map((w) => ({ start_time: w.start_time, end_time: w.end_time }));
+        return { weekday: d.weekday, label: d.label, enabled: blocks.length > 0, blocks };
+      });
+      renderSchedule();
+    } catch (err) {
+      if (availList) availList.textContent = err.message || 'Could not load availability.';
+    }
+  }
+
+  saveAvailBtn?.addEventListener('click', async () => {
+    if (availNotice) {
+      availNotice.textContent = '';
+      availNotice.classList.remove('is-error');
+    }
+    if (availConflicts) availConflicts.hidden = true;
+
+    const windows = [];
+    for (const day of schedule) {
+      if (!day.enabled) continue;
+      for (const b of day.blocks) {
+        if (!b.start_time || !b.end_time || b.start_time >= b.end_time) {
+          showAvailError(`${day.label}: End time must be later than start time.`);
+          return;
+        }
+        windows.push({ weekday: day.weekday, start_time: b.start_time, end_time: b.end_time });
+      }
+      const sorted = day.blocks.slice().sort((a, b) => a.start_time.localeCompare(b.start_time));
+      for (let i = 1; i < sorted.length; i += 1) {
+        if (sorted[i].start_time < sorted[i - 1].end_time) {
+          showAvailError(`${day.label}: Time intervals cannot overlap or duplicate.`);
+          return;
+        }
+      }
+    }
+
+    saveAvailBtn.disabled = true;
+    const origText = saveAvailBtn.textContent;
+    saveAvailBtn.textContent = 'Saving...';
+    try {
+      const csrfRes = await fetch('/api/csrf', { credentials: 'same-origin' });
+      const csrf = await csrfRes.json();
+      if (!csrfRes.ok || !csrf.csrf_token) throw new Error('Could not prepare request.');
+
+      const res = await fetch('/api/therapists/me/availability', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf.csrf_token },
+        body: JSON.stringify({ windows })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showAvailError(data.error || 'Could not save availability.', data.conflicts);
+        return;
+      }
+      const savedWindows = data.windows || [];
+      schedule = DAYS.map((d) => {
+        const blocks = savedWindows
+          .filter((w) => w.weekday === d.weekday)
+          .map((w) => ({ start_time: w.start_time, end_time: w.end_time }));
+        return { weekday: d.weekday, label: d.label, enabled: blocks.length > 0, blocks };
+      });
+      renderSchedule();
+      if (availNotice) availNotice.textContent = 'Weekly availability saved.';
+    } catch (err) {
+      showAvailError(err.message || 'Could not save availability.');
+    } finally {
+      saveAvailBtn.disabled = false;
+      saveAvailBtn.textContent = origText;
+    }
+  });
+
+  loadAvailability();
 })();
 </script>
 {% endblock %}

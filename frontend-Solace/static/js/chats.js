@@ -33,6 +33,8 @@
   var conversations = [];
   var lockedSessions = [];
   var demoUnlock = new URLSearchParams(window.location.search).get('demo_unlock') === '1';
+  var rawRequestedConvId = new URLSearchParams(window.location.search).get('conversation_id');
+  var requestedConversationId = rawRequestedConvId ? Number(rawRequestedConvId) : null;
   var activeConversationId = null;
   var reportedTarget = { participantName: '', body: '' };
   var latestCandidates = [];
@@ -534,6 +536,12 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     updateDemoButton();
-    loadConversations();
+    loadConversations(requestedConversationId).then(function () {
+      if (requestedConversationId && activeConversationId !== requestedConversationId) {
+        if (lockedSessions.length && !demoUnlock) {
+          showToast('This session chat is locked until 10 minutes before the scheduled appointment.');
+        }
+      }
+    });
   });
 })();

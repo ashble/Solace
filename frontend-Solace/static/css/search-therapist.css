@@ -42,13 +42,14 @@
 }
 
 .filter-select {
-  height: 44px;
-  background: #fff;
-  border: 1px solid var(--lav);
-  border-radius: 12px;
-  padding: 0 14px;
+  height: 40px;
+  background-color: #fff;
+  border: 1px solid var(--lav-deep);
+  border-radius: 10px;
+  padding: 8px 34px 8px 14px;
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   color: var(--plum);
   cursor: pointer;
 }

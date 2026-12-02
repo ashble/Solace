@@ -296,27 +296,42 @@
     return Object.assign({}, extra || {}, { 'X-CSRF-Token': data.csrf_token });
   }
 
+  function formatSlotIsoToLabel(isoStr) {
+    var m = String(isoStr || '').match(/T(\d{2}):(\d{2})/);
+    if (!m) return null;
+    var h = parseInt(m[1], 10);
+    var min = m[2];
+    var mer = h >= 12 ? 'PM' : 'AM';
+    var h12 = h % 12 === 0 ? 12 : h % 12;
+    return h12 + ':' + min + ' ' + mer;
+  }
+
   async function fetchAvailability(dateObj) {
     bookedTimes = new Set();
     if (!THERAPIST_ID) {
+      AVAILABLE_TIMES = [];
+      selectedTime = '';
       renderTimeSlots();
+      updateSummary();
       return;
     }
     try {
       var res = await fetch(
-        '/api/bookings/availability?therapist_id=' + encodeURIComponent(THERAPIST_ID) + '&date=' + encodeURIComponent(toIsoDate(dateObj)),
+        '/api/therapists/' + encodeURIComponent(THERAPIST_ID) + '/availability?date=' + encodeURIComponent(toIsoDate(dateObj)),
         { credentials: 'same-origin' }
       );
       if (res.ok) {
         var data = await res.json();
-        bookedTimes = new Set(data.booked_times || []);
+        AVAILABLE_TIMES = (data.slots || []).map(formatSlotIsoToLabel).filter(Boolean);
+      } else {
+        AVAILABLE_TIMES = [];
       }
     } catch (err) {
       console.error('Availability check failed:', err);
+      AVAILABLE_TIMES = [];
     }
-    if (bookedTimes.has(selectedTime)) {
-      var firstOpen = AVAILABLE_TIMES.find(function (t) { return !bookedTimes.has(t); });
-      selectedTime = firstOpen || '';
+    if (!AVAILABLE_TIMES.includes(selectedTime)) {
+      selectedTime = AVAILABLE_TIMES[0] || '';
     }
     renderTimeSlots();
     updateSummary();
@@ -411,6 +426,13 @@
   function renderTimeSlots() {
     var container = $('timeSlotsContainer');
     container.textContent = '';
+
+    if (!AVAILABLE_TIMES.length) {
+      var emptyMsg = document.createElement('p');
+      emptyMsg.style.cssText = 'grid-column: 1 / -1; color: var(--muted); font-size: 13px; padding: 12px 0;';
+      emptyMsg.textContent = 'No available time slots on this date.';
+      container.appendChild(emptyMsg);
+    }
 
     AVAILABLE_TIMES.forEach(function (time) {
       var button = document.createElement('button');

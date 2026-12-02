@@ -73,9 +73,26 @@ def get_availability():
     booked = Appointment.query.filter(
         Appointment.therapist_id == therapist_id,
         Appointment.date == date_str,
-        db.func.lower(Appointment.status) != "cancelled",
+        db.func.lower(Appointment.status).notin_(["cancelled", "declined"]),
     ).all()
     return jsonify(booked_times=[item.time for item in booked])
+
+
+def _fits_therapist_availability(therapist_id, start_utc, duration_minutes):
+    """Return True if [start_utc, start_utc + duration] fits a published Asia/Manila window."""
+    scheduled_local = start_utc.astimezone(MANILA_TIME)
+    end_local = (start_utc + timedelta(minutes=duration_minutes or 50)).astimezone(MANILA_TIME)
+    if end_local.date() != scheduled_local.date():
+        return False
+    windows = TherapistAvailability.query.filter_by(
+        therapist_id=therapist_id, weekday=scheduled_local.weekday()
+    ).all()
+    for window in windows:
+        window_start = datetime.strptime(window.start_time, "%H:%M").time()
+        window_end = datetime.strptime(window.end_time, "%H:%M").time()
+        if scheduled_local.time() >= window_start and end_local.time() <= window_end:
+            return True
+    return False
 
 
 @booking_bp.post("")
@@ -108,22 +125,9 @@ def create_booking():
         return jsonify(error="This therapist only offers online Chat or Video Call sessions."), 400
 
     scheduled_local = requested_time.astimezone(MANILA_TIME)
-    windows = TherapistAvailability.query.filter_by(
-        therapist_id=therapist.id, weekday=scheduled_local.weekday()
-    ).all()
     if not TherapistAvailability.query.filter_by(therapist_id=therapist.id).first():
         return jsonify(error="This therapist has not published availability yet."), 409
-    fits_window = False
-    for window in windows:
-        window_start = datetime.strptime(window.start_time, "%H:%M").time()
-        window_end = datetime.strptime(window.end_time, "%H:%M").time()
-        if scheduled_local.time() >= window_start and scheduled_local.time() < window_end:
-            fits_window = scheduled_local + timedelta(minutes=duration) <= scheduled_local.replace(
-                hour=window_end.hour, minute=window_end.minute, second=0, microsecond=0
-            )
-            if fits_window:
-                break
-    if not fits_window:
+    if not _fits_therapist_availability(therapist.id, requested_time, duration):
         return jsonify(error="The requested time is outside the therapist's published availability."), 409
 
     requested_end = requested_time + timedelta(minutes=duration)
@@ -169,6 +173,19 @@ def create_booking():
     return jsonify(booking=serialize(item)), 201
 
 
+def _confirm_availability_error(item, user, next_status):
+    if next_status != "confirmed" or user.role != "therapist":
+        return None
+    try:
+        start_utc = appointment_start_utc(item)
+    except (TypeError, ValueError):
+        start_utc = None
+    if start_utc and start_utc > datetime.now(timezone.utc):
+        if not _fits_therapist_availability(item.therapist_id, start_utc, item.duration_minutes or 50):
+            return jsonify(error="Cannot confirm this appointment because it falls outside your current availability."), 409
+    return None
+
+
 @booking_bp.patch("/<int:booking_id>/status")
 @csrf_required
 @role_required("client", "therapist")
@@ -179,7 +196,7 @@ def change_status(booking_id):
         return jsonify(error="Booking not found."), 404
     current_status = (item.status or "").lower()
     if user.id == item.therapist_id and user.role == "therapist":
-        allowed = {"confirmed", "cancelled"} if current_status == "pending" else ({"completed", "cancelled"} if current_status == "confirmed" else set())
+        allowed = {"confirmed", "declined"} if current_status == "pending" else ({"completed", "cancelled"} if current_status == "confirmed" else set())
     elif user.id == item.client_id and user.role == "client":
         allowed = {"cancelled"} if current_status in {"pending", "confirmed"} else set()
     else:
@@ -187,6 +204,9 @@ def change_status(booking_id):
     status = str((request.get_json(silent=True) or {}).get("status", "")).lower()
     if status not in allowed:
         return jsonify(error="Invalid booking status transition."), 400
+    avail_err = _confirm_availability_error(item, user, status)
+    if avail_err:
+        return avail_err
     item.status = status.title()
     if item.status == "Confirmed":
         ensure_meeting_link(item)
@@ -205,13 +225,16 @@ def update_legacy_booking(booking_id):
         return jsonify(error="Appointment not found."), 404
     requested = str((request.get_json(silent=True) or {}).get("status", "")).lower()
     if user.role == "therapist" and item.therapist_id == user.id:
-        allowed = {"confirmed", "cancelled"} if item.status.lower() == "pending" else ({"completed", "cancelled"} if item.status.lower() == "confirmed" else set())
+        allowed = {"confirmed", "declined"} if item.status.lower() == "pending" else ({"completed", "cancelled"} if item.status.lower() == "confirmed" else set())
     elif user.role == "client" and item.client_id == user.id:
         allowed = {"cancelled"} if item.status.lower() in {"pending", "confirmed"} else set()
     else:
         return jsonify(error="You cannot change this appointment."), 403
     if requested not in allowed:
         return jsonify(error="Invalid appointment status transition."), 400
+    avail_err = _confirm_availability_error(item, user, requested)
+    if avail_err:
+        return avail_err
     item.status = requested.title()
     if item.status == "Confirmed":
         ensure_meeting_link(item)

@@ -14,6 +14,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 38px;
   padding: 8px 14px;
   border: 1px solid var(--lav-deep);
   border-radius: 10px;
@@ -22,6 +23,18 @@
   font-size: 13px;
   color: var(--plum);
   cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.filter-select:hover:not(:disabled) {
+  border-color: var(--plum);
+  background-color: #faf7fd;
+}
+
+.filter-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background-color: #f6f2fa;
 }
 
 .filter-select-label { color: var(--muted); }

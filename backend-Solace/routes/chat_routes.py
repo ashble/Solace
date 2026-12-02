@@ -52,7 +52,7 @@ def _sync_session_conversations(user_id):
             or_(Appointment.client_id == user_id, Appointment.therapist_id == user_id),
             Appointment.client_id.isnot(None),
             Appointment.therapist_id.isnot(None),
-            db.func.lower(Appointment.status) != "cancelled",
+            db.func.lower(Appointment.status).notin_(["cancelled", "declined"]),
         )
         .order_by(Appointment.scheduled_at.desc(), Appointment.id.desc())
         .all()
@@ -89,7 +89,7 @@ def _latest_active_appointment(client_id, therapist_id):
         .filter(
             Appointment.client_id == client_id,
             Appointment.therapist_id == therapist_id,
-            db.func.lower(Appointment.status) != "cancelled",
+            db.func.lower(Appointment.status).notin_(["cancelled", "declined"]),
         )
         .order_by(Appointment.scheduled_at.desc(), Appointment.id.desc())
         .first()
@@ -206,7 +206,7 @@ def list_chat_candidates():
             for appt in Appointment.query.filter(
                 Appointment.client_id == user.id,
                 Appointment.therapist_id.isnot(None),
-                db.func.lower(Appointment.status) != "cancelled",
+                db.func.lower(Appointment.status).notin_(["cancelled", "declined"]),
             ).all()
         }
         therapist_profiles = (
@@ -238,7 +238,7 @@ def list_chat_candidates():
             for appt in Appointment.query.filter(
                 Appointment.therapist_id == user.id,
                 Appointment.client_id.isnot(None),
-                db.func.lower(Appointment.status) != "cancelled",
+                db.func.lower(Appointment.status).notin_(["cancelled", "declined"]),
             ).all()
         }
         for peer in clients:

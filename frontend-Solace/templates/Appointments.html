@@ -4,10 +4,15 @@
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/therapist-pages.css') }}">
 
-<h1>Appointments</h1>
-<p class="sub">Overview of your schedule and client appointments</p>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;">
+  <div>
+    <h1>Appointments</h1>
+    <p class="sub">Centralized schedule, requests, and session history</p>
+  </div>
+  <a class="tbl-btn chat" href="/profile?role=therapist#weeklyAvailability">Manage Availability</a>
+</div>
 
-<section class="stats-grid">
+<section class="stats-grid" aria-label="Appointment summary">
   <article class="stat-card lav">
     <span>Upcoming</span>
     <strong>{{ stats.upcoming }}</strong>
@@ -26,17 +31,28 @@
   </article>
 </section>
 
-<section class="table-panel">
+<section class="table-panel" data-initial-tab="{{ initial_tab|default('requests') }}">
+  <div class="tab-bar" role="tablist" aria-label="Appointment views">
+    <button type="button" class="tab-btn {{ 'active' if initial_tab == 'requests' }}" role="tab" id="tab-requests" data-tab="requests" aria-selected="{{ 'true' if initial_tab == 'requests' else 'false' }}">
+      Requests <span class="tab-count" id="countRequests">0</span>
+    </button>
+    <button type="button" class="tab-btn {{ 'active' if initial_tab == 'upcoming' }}" role="tab" id="tab-upcoming" data-tab="upcoming" aria-selected="{{ 'true' if initial_tab == 'upcoming' else 'false' }}">
+      Upcoming <span class="tab-count" id="countUpcoming">0</span>
+    </button>
+    <button type="button" class="tab-btn {{ 'active' if initial_tab == 'history' }}" role="tab" id="tab-history" data-tab="history" aria-selected="{{ 'true' if initial_tab == 'history' else 'false' }}">
+      History <span class="tab-count" id="countHistory">0</span>
+    </button>
+  </div>
+
   <div class="toolbar-row">
-    <input class="toolbar-search" type="search" id="apptSearch" placeholder="Search by client name or email" aria-label="Search appointments">
-    <select class="toolbar-select" id="apptStatus" aria-label="Filter by status">
-      <option value="">All Statuses</option>
-      <option value="Pending">Pending</option>
-      <option value="Confirmed">Confirmed</option>
+    <input class="toolbar-search" type="search" id="apptSearch" placeholder="Search by client identifier, session type, or notes" aria-label="Search appointments">
+    <select class="toolbar-select" id="historyStatusFilter" aria-label="Filter history by status" hidden>
+      <option value="">All History</option>
       <option value="Completed">Completed</option>
       <option value="Cancelled">Cancelled</option>
+      <option value="Declined">Declined</option>
     </select>
-    <select class="toolbar-select" id="apptSort" aria-label="Sort by date">
+    <select class="toolbar-select" id="apptSort" aria-label="Sort by schedule">
       <option value="asc">Soonest First</option>
       <option value="desc">Latest First</option>
     </select>
@@ -47,8 +63,9 @@
       <thead>
         <tr>
           <th>Client</th>
-          <th>Email</th>
-          <th>Schedule</th>
+          <th>Date &amp; Time</th>
+          <th>Session Type</th>
+          <th id="notesColHead">Notes</th>
           <th>Status</th>
           <th>Action</th>
         </tr>
@@ -58,47 +75,73 @@
         {% set st = item.status|default('Pending') %}
         {% set pill_cls = 'status-' ~ st|lower %}
         <tr data-id="{{ item.id }}"
+            data-bucket="{{ item.bucket }}"
             data-client="{{ item.client }}"
-            data-email="{{ item.client_email }}"
-            data-schedule="{{ item.display_date }} · {{ item.time }}"
+            data-date="{{ item.display_date }}"
+            data-time="{{ item.time }}"
             data-session="{{ item.session_type }}"
             data-notes="{{ item.notes }}"
             data-status="{{ st }}"
             data-sort="{{ item.sort_key }}"
-            data-search="{{ (item.client ~ ' ' ~ item.client_email)|lower }}">
+            data-search="{{ (item.client ~ ' ' ~ item.session_type ~ ' ' ~ item.notes ~ ' ' ~ st)|lower }}">
           <td>{{ item.client }}</td>
-          <td>{{ item.client_email }}</td>
           <td>{{ item.display_date }} · {{ item.time }}</td>
+          <td>{{ item.session_type }}</td>
+          <td class="notes-cell">
+            {% if item.notes %}
+              <div class="notes-preview" title="{{ item.notes }}">{{ item.notes }}</div>
+            {% else %}
+              <span style="color:var(--muted);font-size:12px;">—</span>
+            {% endif %}
+          </td>
           <td><span class="status-pill {{ pill_cls }}">{{ st }}</span></td>
-          <td><button type="button" class="tbl-btn review" data-review="{{ item.id }}">Review</button></td>
+          <td>
+            <span class="action-group">
+              {% if item.bucket == 'upcoming' %}
+                {% if item.client_id %}
+                  <a class="tbl-btn chat" href="/therapist/chat/{{ item.client_id }}">Open Chat</a>
+                {% endif %}
+                {% if item.is_video %}
+                  {% if item.can_join_video and item.video_url %}
+                    <a class="tbl-btn video" href="{{ item.video_url }}">Join Video Call</a>
+                  {% else %}
+                    <button type="button" class="tbl-btn video-locked" data-video-locked="{{ item.video_note }}" title="{{ item.video_note }}" aria-disabled="true">Join Video Call</button>
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+              <button type="button" class="tbl-btn review" data-review="{{ item.id }}">
+                {{ 'View Details' if item.bucket == 'history' else 'Review' }}
+              </button>
+            </span>
+          </td>
         </tr>
-        {% else %}
-        <tr class="empty-row"><td colspan="5" style="text-align:center;color:var(--muted);padding:26px;">No appointments yet.</td></tr>
         {% endfor %}
-        {% if appointments %}
-        <tr class="empty-row" id="noApptMatches" hidden><td colspan="5" style="text-align:center;color:var(--muted);padding:26px;">No appointments match your search.</td></tr>
-        {% endif %}
+        <tr class="empty-row" id="noApptMatches" hidden>
+          <td colspan="6" id="emptyStateCell" style="text-align:center;color:var(--muted);padding:26px;">No appointments in this view.</td>
+        </tr>
       </tbody>
     </table>
   </div>
 
   <div class="table-footer">
-    Showing <span id="visibleAppts">{{ appointments|length }}</span> of <span id="totalAppts">{{ appointments|length }}</span> appointments
+    Showing <span id="visibleAppts">0</span> of <span id="totalAppts">0</span> appointments in <span id="activeTabLabel">Requests</span>
   </div>
 </section>
 
-<dialog class="review-dialog" id="reviewDialog">
+<dialog class="review-dialog" id="reviewDialog" aria-labelledby="reviewTitle">
   <h2 id="reviewTitle">Appointment Details</h2>
-  <div class="review-row"><span>Email</span><strong id="reviewEmail">—</strong></div>
-  <div class="review-row"><span>Schedule</span><strong id="reviewSchedule">—</strong></div>
+  <div class="review-row"><span>Client</span><strong id="reviewClient">—</strong></div>
+  <div class="review-row"><span>Date</span><strong id="reviewDate">—</strong></div>
+  <div class="review-row"><span>Time</span><strong id="reviewTime">—</strong></div>
   <div class="review-row"><span>Session Type</span><strong id="reviewSession">—</strong></div>
   <div class="review-row"><span>Status</span><strong id="reviewStatus">—</strong></div>
   <div class="review-row"><span>Notes</span><strong id="reviewNotes">—</strong></div>
   <div class="review-actions">
     <button type="button" class="tbl-btn review" id="closeReviewBtn">Close</button>
-    <button type="button" class="tbl-btn decline" id="declineReviewBtn" hidden>Cancel</button>
-    <button type="button" class="tbl-btn complete" id="completeReviewBtn" hidden>Mark Completed</button>
-    <button type="button" class="tbl-btn accept" id="confirmReviewBtn" hidden>Confirm</button>
+    <button type="button" class="tbl-btn decline" id="declineReviewBtn" hidden>Decline</button>
+    <button type="button" class="tbl-btn decline" id="cancelReviewBtn" hidden>Cancel</button>
+    <button type="button" class="tbl-btn complete" id="completeReviewBtn" hidden>Complete</button>
+    <button type="button" class="tbl-btn accept" id="acceptReviewBtn" hidden>Accept</button>
   </div>
 </dialog>
 
@@ -108,74 +151,188 @@
 {% block js %}
 <script>
 (function () {
+  const panel = document.querySelector('.table-panel');
+  const tabs = Array.from(document.querySelectorAll('.tab-btn[data-tab]'));
   const search = document.getElementById('apptSearch');
-  const statusFilter = document.getElementById('apptStatus');
+  const historyFilter = document.getElementById('historyStatusFilter');
   const sortSelect = document.getElementById('apptSort');
   const body = document.getElementById('apptsBody');
   const noMatches = document.getElementById('noApptMatches');
+  const emptyCell = document.getElementById('emptyStateCell');
+  const notesHead = document.getElementById('notesColHead');
   const rows = Array.from(body.querySelectorAll('tr[data-id]'));
   const dialog = document.getElementById('reviewDialog');
+  const acceptBtn = document.getElementById('acceptReviewBtn');
+  const declineBtn = document.getElementById('declineReviewBtn');
+  const completeBtn = document.getElementById('completeReviewBtn');
+  const cancelBtn = document.getElementById('cancelReviewBtn');
+  const closeBtn = document.getElementById('closeReviewBtn');
+
+  let activeTab = panel?.dataset.initialTab || 'requests';
   let activeId = null;
+  let isSubmitting = false;
+
+  const TAB_LABELS = { requests: 'Requests', upcoming: 'Upcoming', history: 'History' };
+  const EMPTY_MESSAGES = {
+    requests: 'No pending appointment requests.',
+    upcoming: 'No confirmed upcoming appointments.',
+    history: 'No past completed, cancelled, or declined appointments.'
+  };
 
   function notify(msg) {
     const bar = document.getElementById('toastBar');
     if (!bar) return;
     bar.textContent = msg;
     bar.classList.add('show');
-    setTimeout(() => bar.classList.remove('show'), 2400);
+    setTimeout(() => bar.classList.remove('show'), 2800);
+  }
+
+  function updateTabCounts() {
+    const counts = { requests: 0, upcoming: 0, history: 0 };
+    rows.forEach((r) => {
+      if (counts[r.dataset.bucket] !== undefined) counts[r.dataset.bucket] += 1;
+    });
+    document.getElementById('countRequests').textContent = counts.requests;
+    document.getElementById('countUpcoming').textContent = counts.upcoming;
+    document.getElementById('countHistory').textContent = counts.history;
+  }
+
+  function setTab(tabName) {
+    if (!TAB_LABELS[tabName]) tabName = 'requests';
+    activeTab = tabName;
+    tabs.forEach((btn) => {
+      const selected = btn.dataset.tab === activeTab;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+    if (historyFilter) historyFilter.hidden = activeTab !== 'history';
+    if (sortSelect && activeTab === 'history' && !sortSelect.dataset.userChanged) {
+      sortSelect.value = 'desc';
+    } else if (sortSelect && activeTab !== 'history' && !sortSelect.dataset.userChanged) {
+      sortSelect.value = 'asc';
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', activeTab);
+    window.history.replaceState({}, '', url.toString());
+    render();
   }
 
   function render() {
     const q = (search?.value || '').trim().toLowerCase();
-    const st = statusFilter?.value || '';
+    const histStatus = activeTab === 'history' ? (historyFilter?.value || '') : '';
     const dir = sortSelect?.value === 'desc' ? -1 : 1;
+    const showNotes = activeTab === 'requests';
 
-    const matching = rows.filter((r) => (!q || r.dataset.search.includes(q)) && (!st || r.dataset.status === st));
+    if (notesHead) notesHead.hidden = !showNotes;
+
+    const inTab = rows.filter((r) => r.dataset.bucket === activeTab);
+    const matching = inTab.filter((r) => {
+      const matchQuery = !q || r.dataset.search.includes(q);
+      const matchStatus = !histStatus || r.dataset.status === histStatus;
+      return matchQuery && matchStatus;
+    });
+
     matching.sort((a, b) => (Number(a.dataset.sort) - Number(b.dataset.sort)) * dir);
     matching.forEach((r) => body.insertBefore(r, noMatches));
-    rows.forEach((r) => { r.hidden = !matching.includes(r); });
-    if (noMatches) noMatches.hidden = matching.length > 0;
+    rows.forEach((r) => {
+      const visible = matching.includes(r);
+      r.hidden = !visible;
+      const notesTd = r.querySelector('.notes-cell');
+      if (notesTd) notesTd.hidden = !showNotes;
+    });
+
+    if (noMatches) {
+      noMatches.hidden = matching.length > 0;
+      if (emptyCell) {
+        emptyCell.textContent = (q || histStatus)
+          ? 'No appointments match your filter.'
+          : (EMPTY_MESSAGES[activeTab] || 'No appointments found.');
+      }
+    }
 
     document.getElementById('visibleAppts').textContent = matching.length;
-    document.getElementById('totalAppts').textContent = rows.length;
+    document.getElementById('totalAppts').textContent = inTab.length;
+    document.getElementById('activeTabLabel').textContent = TAB_LABELS[activeTab] || 'Requests';
   }
 
+  tabs.forEach((btn, idx) => {
+    btn.addEventListener('click', () => setTab(btn.dataset.tab));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const nextIdx = e.key === 'ArrowRight'
+          ? (idx + 1) % tabs.length
+          : (idx - 1 + tabs.length) % tabs.length;
+        tabs[nextIdx].focus();
+        setTab(tabs[nextIdx].dataset.tab);
+      }
+    });
+  });
+
   search?.addEventListener('input', render);
-  statusFilter?.addEventListener('change', render);
-  sortSelect?.addEventListener('change', render);
-  if (rows.length) render();
+  historyFilter?.addEventListener('change', render);
+  sortSelect?.addEventListener('change', () => {
+    sortSelect.dataset.userChanged = '1';
+    render();
+  });
+
+  updateTabCounts();
+  setTab(activeTab);
+
+  function setModalButtonsDisabled(disabled, activeButton, loadingLabel) {
+    [acceptBtn, declineBtn, completeBtn, cancelBtn].forEach((b) => {
+      if (!b) return;
+      if (!b.dataset.defaultLabel) b.dataset.defaultLabel = b.textContent;
+      b.disabled = disabled;
+      b.textContent = (disabled && b === activeButton && loadingLabel) ? loadingLabel : b.dataset.defaultLabel;
+    });
+  }
 
   document.addEventListener('click', (event) => {
+    const lockedBtn = event.target.closest('[data-video-locked]');
+    if (lockedBtn) {
+      notify(lockedBtn.dataset.videoLocked || 'Video call is not available yet.');
+      return;
+    }
+
     const btn = event.target.closest('[data-review]');
     if (!btn) return;
     const row = btn.closest('tr[data-id]');
     if (!row) return;
+
     activeId = row.dataset.id;
-    document.getElementById('reviewTitle').textContent = row.dataset.client || 'Appointment Details';
-    document.getElementById('reviewEmail').textContent = row.dataset.email || '—';
-    document.getElementById('reviewSchedule').textContent = row.dataset.schedule || '—';
+    document.getElementById('reviewTitle').textContent = (row.dataset.bucket === 'history') ? 'Appointment Summary' : 'Review Appointment';
+    document.getElementById('reviewClient').textContent = row.dataset.client || '—';
+    document.getElementById('reviewDate').textContent = row.dataset.date || '—';
+    document.getElementById('reviewTime').textContent = row.dataset.time || '—';
     document.getElementById('reviewSession').textContent = row.dataset.session || '—';
     document.getElementById('reviewStatus').textContent = row.dataset.status || '—';
     document.getElementById('reviewNotes').textContent = row.dataset.notes || 'None';
 
     const st = row.dataset.status;
-    document.getElementById('confirmReviewBtn').hidden = st !== 'Pending';
-    document.getElementById('completeReviewBtn').hidden = st !== 'Confirmed';
-    document.getElementById('declineReviewBtn').hidden = !(st === 'Pending' || st === 'Confirmed');
+    acceptBtn.hidden = st !== 'Pending';
+    declineBtn.hidden = st !== 'Pending';
+    completeBtn.hidden = st !== 'Confirmed';
+    cancelBtn.hidden = st !== 'Confirmed';
+    setModalButtonsDisabled(false);
+
     dialog?.showModal();
   });
 
-  document.getElementById('closeReviewBtn')?.addEventListener('click', () => dialog?.close());
+  closeBtn?.addEventListener('click', () => {
+    if (!isSubmitting) dialog?.close();
+  });
 
-  async function updateStatus(status, button) {
-    if (!activeId) return;
-    button.disabled = true;
+  async function updateStatus(status, button, loadingLabel) {
+    if (!activeId || isSubmitting) return;
+    isSubmitting = true;
+    setModalButtonsDisabled(true, button, loadingLabel);
     try {
       const csrfRes = await fetch('/api/csrf', { credentials: 'same-origin' });
       const csrf = await csrfRes.json();
       if (!csrfRes.ok || !csrf.csrf_token) throw new Error('Could not prepare request.');
 
-      const res = await fetch(`/api/appointments/${encodeURIComponent(activeId)}`, {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(activeId)}/status`, {
         method: 'PATCH',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf.csrf_token },
@@ -183,16 +340,22 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not update appointment.');
-      window.location.reload();
+      notify(`Appointment marked as ${status}.`);
+      dialog?.close();
+      const targetUrl = new URL(window.location.href);
+      targetUrl.searchParams.set('tab', activeTab);
+      window.location.href = targetUrl.toString();
     } catch (err) {
-      button.disabled = false;
+      isSubmitting = false;
+      setModalButtonsDisabled(false);
       notify(err.message || 'Could not update appointment.');
     }
   }
 
-  document.getElementById('confirmReviewBtn')?.addEventListener('click', (e) => updateStatus('Confirmed', e.currentTarget));
-  document.getElementById('completeReviewBtn')?.addEventListener('click', (e) => updateStatus('Completed', e.currentTarget));
-  document.getElementById('declineReviewBtn')?.addEventListener('click', (e) => updateStatus('Cancelled', e.currentTarget));
+  acceptBtn?.addEventListener('click', (e) => updateStatus('Confirmed', e.currentTarget, 'Accepting...'));
+  declineBtn?.addEventListener('click', (e) => updateStatus('Declined', e.currentTarget, 'Declining...'));
+  completeBtn?.addEventListener('click', (e) => updateStatus('Completed', e.currentTarget, 'Completing...'));
+  cancelBtn?.addEventListener('click', (e) => updateStatus('Cancelled', e.currentTarget, 'Cancelling...'));
 })();
 </script>
 {% endblock %}
