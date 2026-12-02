@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 from extensions import db
-from models import Appointment, Conversation, TherapistAvailability, TherapistProfile, User
+from models import Appointment, Conversation, TherapistAvailability, TherapistProfile, TherapistUnavailableDate, User
 from auth_helpers import current_user, csrf_required, role_required
 from session_helpers import (
     ensure_meeting_link,
@@ -79,10 +79,14 @@ def get_availability():
 
 
 def _fits_therapist_availability(therapist_id, start_utc, duration_minutes):
-    """Return True if [start_utc, start_utc + duration] fits a published Asia/Manila window."""
+    """Return True if [start_utc, start_utc + duration] fits a published Asia/Manila window and is not a blocked date."""
     scheduled_local = start_utc.astimezone(MANILA_TIME)
     end_local = (start_utc + timedelta(minutes=duration_minutes or 50)).astimezone(MANILA_TIME)
     if end_local.date() != scheduled_local.date():
+        return False
+    if TherapistUnavailableDate.query.filter_by(
+        therapist_id=therapist_id, unavailable_date=scheduled_local.date().isoformat()
+    ).first():
         return False
     windows = TherapistAvailability.query.filter_by(
         therapist_id=therapist_id, weekday=scheduled_local.weekday()

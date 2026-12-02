@@ -90,6 +90,13 @@
   cursor: not-allowed;
 }
 
+.calendar-day.is-unavailable {
+  background: #e6e3ea;
+  color: #6f677a;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
 .calendar-day.is-selected {
   background: var(--plum);
   color: #fff;

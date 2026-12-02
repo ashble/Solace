@@ -451,3 +451,110 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Specific Unavailable Dates Calendar ---- */
+.unavail-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.unavail-cal-card {
+  border: 1px solid var(--lav);
+  border-radius: 14px;
+  padding: 14px;
+  background: #fff;
+}
+
+.unavail-cal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--plum);
+  font-size: 14px;
+}
+
+.unavail-weekdays,
+.unavail-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.unavail-weekdays span {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+
+.unavail-day-btn {
+  min-height: 36px;
+  border: 1px solid #ece2f6;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--plum);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.unavail-day-btn:hover:not(:disabled) {
+  border-color: var(--plum);
+  background: #faf7fd;
+}
+
+.unavail-day-btn.is-blocked {
+  background: #e6e3ea;
+  border-color: #c9c3d1;
+  color: #5a5363;
+  text-decoration: line-through;
+}
+
+.unavail-day-btn.is-past,
+.unavail-day-btn:disabled {
+  background: #f3f1f6;
+  border-color: #ece9f0;
+  color: #a69fb0;
+  cursor: not-allowed;
+}
+
+.unavail-selected-panel h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--plum);
+}
+
+.unavail-chip-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.unavail-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid #d7d2df;
+  border-radius: 10px;
+  background: #f2f0f5;
+  font-size: 13px;
+  font-weight: 500;
+  color: #4f4859;
+}
+
+@media (max-width: 780px) {
+  .unavail-grid {
+    grid-template-columns: 1fr;
+  }
+}

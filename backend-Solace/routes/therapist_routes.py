@@ -107,6 +107,12 @@ def therapist_history():
     return redirect(url_for("therapist.therapist_appointments", tab="history"))
 
 
+@therapist_bp.route("/therapist/schedule")
+@role_required("therapist")
+def therapist_schedule():
+    return redirect(url_for("therapist.therapist_appointments", schedule="1"))
+
+
 @therapist_bp.route("/therapist/clients")
 @role_required("therapist")
 def therapist_clients():
@@ -201,6 +207,8 @@ def therapist_appointments():
         active_tab="appointments",
         active_page="appointments",
         initial_tab=initial_tab,
+        open_schedule=(request.args.get("schedule") == "1"),
+        therapist_id=user.id,
         appointments=appointments,
         stats=stats,
         user=page_user,

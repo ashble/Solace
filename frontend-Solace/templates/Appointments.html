@@ -3,13 +3,17 @@
 
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/therapist-pages.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/schedule.css') }}">
 
 <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;">
   <div>
     <h1>Appointments</h1>
     <p class="sub">Centralized schedule, requests, and session history</p>
   </div>
-  <a class="tbl-btn chat" href="/profile?role=therapist#weeklyAvailability">Manage Availability</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <button type="button" class="tbl-btn accept" id="openScheduleModalBtn">Open Schedule</button>
+    <a class="tbl-btn chat" href="/profile?role=therapist#weeklyAvailability">Manage Availability</a>
+  </div>
 </div>
 
 <section class="stats-grid" aria-label="Appointment summary">
@@ -108,6 +112,9 @@
                     <button type="button" class="tbl-btn video-locked" data-video-locked="{{ item.video_note }}" title="{{ item.video_note }}" aria-disabled="true">Join Video Call</button>
                   {% endif %}
                 {% endif %}
+              {% elif item.bucket == 'requests' %}
+                <button type="button" class="tbl-btn accept" data-quick-status="Confirmed" data-id="{{ item.id }}">Accept</button>
+                <button type="button" class="tbl-btn decline" data-quick-status="Declined" data-id="{{ item.id }}">Decline</button>
               {% endif %}
               <button type="button" class="tbl-btn review" data-review="{{ item.id }}">
                 {{ 'View Details' if item.bucket == 'history' else 'Review' }}
@@ -142,6 +149,48 @@
     <button type="button" class="tbl-btn decline" id="cancelReviewBtn" hidden>Cancel</button>
     <button type="button" class="tbl-btn complete" id="completeReviewBtn" hidden>Complete</button>
     <button type="button" class="tbl-btn accept" id="acceptReviewBtn" hidden>Accept</button>
+  </div>
+</dialog>
+
+<dialog class="schedule-modal" id="therapistScheduleModal" aria-labelledby="schedModalTitle" data-therapist-id="{{ therapist_id }}" data-auto-open="{{ '1' if open_schedule else '0' }}">
+  <div class="schedule-modal-head">
+    <div>
+      <h2 id="schedModalTitle">My Schedule &amp; Availability</h2>
+      <p class="sub" style="margin-top:2px;">Live view of your weekly availability, grayed-out blocked dates, and open booking slots (Asia/Manila).</p>
+    </div>
+    <button type="button" class="schedule-modal-close" id="closeScheduleModalBtn" aria-label="Close schedule modal">×</button>
+  </div>
+
+  <div class="booking-picker schedule-modal-picker">
+    <section class="panel calendar-card">
+      <div class="calendar-header">
+        <h3 class="card-title" id="schedCalTitle">—</h3>
+        <div class="calendar-arrows">
+          <button class="calendar-arrow" id="schedPrevMonth" type="button" aria-label="Previous Month">
+            <svg class="calendar-arrow-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+            </svg>
+          </button>
+          <button class="calendar-arrow" id="schedNextMonth" type="button" aria-label="Next Month">
+            <svg class="calendar-arrow-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="calendar-weekdays" aria-hidden="true">
+        <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+      </div>
+      <div class="calendar-days" id="schedCalGrid" role="grid" aria-label="Schedule calendar"></div>
+    </section>
+
+    <section class="panel time-card">
+      <h3 class="card-title time-card-title" id="schedSelectedDateLabel">Open Slots</h3>
+      <div class="time-slots" id="schedSlotsContainer"></div>
+      <div style="margin-top:16px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+        <a class="tbl-btn chat" href="/profile?role=therapist#weeklyAvailability">Edit Weekly Hours &amp; Blocked Dates</a>
+      </div>
+    </section>
   </div>
 </dialog>
 
@@ -205,7 +254,11 @@
       btn.classList.toggle('active', selected);
       btn.setAttribute('aria-selected', selected ? 'true' : 'false');
     });
-    if (historyFilter) historyFilter.hidden = activeTab !== 'history';
+    if (historyFilter) {
+      historyFilter.hidden = activeTab !== 'history';
+      const histWrap = historyFilter.closest('.solace-dd');
+      if (histWrap) histWrap.hidden = historyFilter.hidden;
+    }
     if (sortSelect && activeTab === 'history' && !sortSelect.dataset.userChanged) {
       sortSelect.value = 'desc';
     } else if (sortSelect && activeTab !== 'history' && !sortSelect.dataset.userChanged) {
@@ -295,6 +348,17 @@
       return;
     }
 
+    const quickBtn = event.target.closest('[data-quick-status]');
+    if (quickBtn) {
+      const targetId = quickBtn.dataset.id;
+      const nextStatus = quickBtn.dataset.quickStatus;
+      if (targetId && nextStatus) {
+        activeId = targetId;
+        updateStatus(nextStatus, quickBtn, nextStatus === 'Confirmed' ? 'Accepting...' : 'Declining...');
+      }
+      return;
+    }
+
     const btn = event.target.closest('[data-review]');
     if (!btn) return;
     const row = btn.closest('tr[data-id]');
@@ -356,6 +420,173 @@
   declineBtn?.addEventListener('click', (e) => updateStatus('Declined', e.currentTarget, 'Declining...'));
   completeBtn?.addEventListener('click', (e) => updateStatus('Completed', e.currentTarget, 'Completing...'));
   cancelBtn?.addEventListener('click', (e) => updateStatus('Cancelled', e.currentTarget, 'Cancelling...'));
+
+  // ---- Floating Schedule Modal ----
+  const schedModal = document.getElementById('therapistScheduleModal');
+  const openSchedBtn = document.getElementById('openScheduleModalBtn');
+  const closeSchedBtn = document.getElementById('closeScheduleModalBtn');
+  const schedCalTitle = document.getElementById('schedCalTitle');
+  const schedCalGrid = document.getElementById('schedCalGrid');
+  const schedPrevBtn = document.getElementById('schedPrevMonth');
+  const schedNextBtn = document.getElementById('schedNextMonth');
+  const schedSlotsContainer = document.getElementById('schedSlotsContainer');
+  const schedDateLabel = document.getElementById('schedSelectedDateLabel');
+  const THERAPIST_ID = schedModal?.dataset.therapistId;
+
+  const SCHED_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const todayManilaIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  let schedYear = parseInt(todayManilaIso.slice(0, 4), 10);
+  let schedMonth = parseInt(todayManilaIso.slice(5, 7), 10) - 1;
+  let schedSelectedIso = todayManilaIso;
+  let schedBlockedDates = new Set();
+  let schedWeekdays = null;
+  let schedLastFocus = null;
+
+  function formatIsoSlot(isoStr) {
+    const m = String(isoStr || '').match(/T(\d{2}):(\d{2})/);
+    if (!m) return null;
+    const h = parseInt(m[1], 10);
+    const min = m[2];
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return h12 + ':' + min + ' ' + (h >= 12 ? 'PM' : 'AM');
+  }
+
+  function renderSchedCalendar() {
+    if (!schedCalGrid || !schedCalTitle) return;
+    schedCalTitle.textContent = SCHED_MONTHS[schedMonth] + ' ' + schedYear;
+    schedCalGrid.textContent = '';
+    const firstOffset = (new Date(schedYear, schedMonth, 1).getDay() + 6) % 7;
+    const daysInMonth = new Date(schedYear, schedMonth + 1, 0).getDate();
+
+    for (let i = 0; i < firstOffset; i += 1) {
+      const pad = document.createElement('span');
+      pad.className = 'calendar-day-empty';
+      schedCalGrid.appendChild(pad);
+    }
+
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const iso = schedYear + '-' + String(schedMonth + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      const pyWeekday = new Date(schedYear, schedMonth, d).getDay();
+      const weekday = (pyWeekday + 6) % 7;
+      const isPast = iso < todayManilaIso;
+      const isBlocked = schedBlockedDates.has(iso);
+      const isOff = schedWeekdays !== null && !schedWeekdays.has(weekday);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calendar-day';
+      btn.textContent = String(d);
+      btn.dataset.date = iso;
+      if (isPast) {
+        btn.disabled = true;
+        btn.setAttribute('aria-label', iso + ' — Past date');
+      } else if (isBlocked || isOff) {
+        btn.disabled = true;
+        btn.classList.add('is-unavailable');
+        btn.setAttribute('aria-label', iso + ' — Unavailable');
+      } else if (iso === schedSelectedIso) {
+        btn.classList.add('is-selected');
+        btn.setAttribute('aria-pressed', 'true');
+        btn.setAttribute('aria-label', iso + ' — Selected');
+      } else {
+        btn.setAttribute('aria-label', iso + ' — Available');
+      }
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        schedSelectedIso = iso;
+        renderSchedCalendar();
+        loadSchedSlots(iso);
+      });
+      schedCalGrid.appendChild(btn);
+    }
+  }
+
+  async function loadSchedMonth() {
+    if (!THERAPIST_ID) return;
+    const monthParam = schedYear + '-' + String(schedMonth + 1).padStart(2, '0');
+    try {
+      const res = await fetch(`/api/therapists/${encodeURIComponent(THERAPIST_ID)}/availability/calendar?month=${encodeURIComponent(monthParam)}`, { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        schedBlockedDates = new Set(data.blocked_dates || []);
+        schedWeekdays = data.availability_configured ? new Set(data.available_weekdays || []) : new Set();
+      }
+    } catch (err) {
+      console.error('Schedule calendar load failed:', err);
+    }
+    renderSchedCalendar();
+  }
+
+  async function loadSchedSlots(iso) {
+    if (!THERAPIST_ID || !schedSlotsContainer) return;
+    if (schedDateLabel) schedDateLabel.textContent = 'Open Slots · ' + iso;
+    schedSlotsContainer.textContent = '';
+    try {
+      const res = await fetch(`/api/therapists/${encodeURIComponent(THERAPIST_ID)}/availability?date=${encodeURIComponent(iso)}`, { credentials: 'same-origin' });
+      const data = await res.json();
+      const slots = (res.ok && data.slots) ? data.slots.map(formatIsoSlot).filter(Boolean) : [];
+      if (!slots.length) {
+        const p = document.createElement('p');
+        p.style.cssText = 'grid-column:1/-1;color:var(--muted);font-size:13px;padding:10px 0;';
+        p.textContent = data.is_blocked_date ? 'This date is marked unavailable.' : 'No open slots on this date.';
+        schedSlotsContainer.appendChild(p);
+        return;
+      }
+      slots.forEach((label) => {
+        const chip = document.createElement('span');
+        chip.className = 'time-slot';
+        chip.textContent = label;
+        schedSlotsContainer.appendChild(chip);
+      });
+    } catch (err) {
+      console.error('Schedule slots load failed:', err);
+    }
+  }
+
+  function openScheduleModal(triggerEl) {
+    if (!schedModal) return;
+    schedLastFocus = triggerEl || document.activeElement;
+    if (!schedModal.open) schedModal.showModal();
+    renderSchedCalendar();
+    loadSchedMonth();
+    loadSchedSlots(schedSelectedIso);
+    closeSchedBtn?.focus();
+  }
+
+  function closeScheduleModal() {
+    if (schedModal?.open) schedModal.close();
+    if (schedLastFocus && typeof schedLastFocus.focus === 'function') {
+      schedLastFocus.focus();
+    }
+  }
+
+  schedModal?.addEventListener('close', () => {
+    if (schedLastFocus && typeof schedLastFocus.focus === 'function') {
+      schedLastFocus.focus();
+    }
+  });
+
+  schedModal?.addEventListener('click', (e) => {
+    if (e.target === schedModal) closeScheduleModal();
+  });
+
+  openSchedBtn?.addEventListener('click', (e) => openScheduleModal(e.currentTarget));
+  closeSchedBtn?.addEventListener('click', closeScheduleModal);
+
+  schedPrevBtn?.addEventListener('click', () => {
+    schedMonth -= 1;
+    if (schedMonth < 0) { schedMonth = 11; schedYear -= 1; }
+    loadSchedMonth();
+  });
+
+  schedNextBtn?.addEventListener('click', () => {
+    schedMonth += 1;
+    if (schedMonth > 11) { schedMonth = 0; schedYear += 1; }
+    loadSchedMonth();
+  });
+
+  if (schedModal?.dataset.autoOpen === '1') {
+    openScheduleModal(openSchedBtn);
+  }
 })();
 </script>
 {% endblock %}

@@ -59,10 +59,25 @@ Replaces the authenticated therapist's weekly schedule.
 - **Response `200`:** Same shape as `GET /api/therapists/me/availability`.
 - **Errors:** `400` (invalid format/overlap), `401`/`403` (unauthenticated/non-therapist/missing CSRF), `409` (appointment conflict).
 
+### `GET /api/therapists/me/unavailable-dates` — Therapist session required
+Returns the authenticated therapist's specifically blocked calendar dates (`Asia/Manila`, `YYYY-MM-DD`).
+- **Response `200`:** `{"dates": ["2026-12-10", "2026-12-24"]}`
+
+### `PUT /api/therapists/me/unavailable-dates` — Therapist session and CSRF required
+Replaces the authenticated therapist's specifically blocked calendar dates.
+- **Request:** `{"dates": ["2026-12-10", "2026-12-24"]}` (max 365 entries; `YYYY-MM-DD`).
+- **Conflict protection:** Checks all future `Pending` and `Confirmed` appointments for the therapist. If any appointment falls on a blocked date, rejects with `409` and `conflicts` without modifying dates or appointments.
+- **Response `200`:** `{"dates": ["2026-12-10", "2026-12-24"]}`
+- **Errors:** `400` (invalid date format), `401`/`403` (unauthenticated/non-therapist/missing CSRF), `409` (appointment conflict).
+
 ### `GET /api/therapists/{therapist_id}/availability?date=YYYY-MM-DD&duration_minutes=50` — Public
-Returns ISO 8601 `Asia/Manila` start times every 30 minutes that fit the therapist's configured windows for that weekday, are in the future, and do not overlap `Pending` or `Confirmed` bookings.
-- **Response `200`:** `{"date": "2026-12-07", "timezone": "Asia/Manila", "availability_configured": true, "duration_minutes": 50, "slots": ["2026-12-07T09:00:00+08:00"]}`
+Returns ISO 8601 `Asia/Manila` start times every 30 minutes that fit the therapist's configured windows for that weekday, are not in `therapist_unavailable_dates`, are in the future, and do not overlap `Pending` or `Confirmed` bookings.
+- **Response `200`:** `{"date": "2026-12-07", "timezone": "Asia/Manila", "availability_configured": true, "is_blocked_date": false, "duration_minutes": 50, "slots": ["2026-12-07T09:00:00+08:00"]}`
 - **Errors:** `400` (invalid date/duration), `404` (therapist unavailable).
+
+### `GET /api/therapists/{therapist_id}/availability/calendar?month=YYYY-MM` — Public (or owning therapist)
+Returns configured `available_weekdays` (`0..6`) and `blocked_dates` (`YYYY-MM-DD`) in that month so calendars can gray out unavailable dates.
+- **Response `200`:** `{"timezone": "Asia/Manila", "availability_configured": true, "available_weekdays": [0, 1, 2, 3, 4], "blocked_dates": ["2026-12-10"]}`
 
 ---
 

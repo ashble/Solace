@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, jsonify, request
 from auth_helpers import current_user, csrf_required, role_required
 from extensions import db
-from models import Appointment, TherapistAvailability, TherapistProfile, User
+from models import Appointment, TherapistAvailability, TherapistProfile, TherapistUnavailableDate, User
 
 
 availability_bp = Blueprint("availability", __name__, url_prefix="/api")
@@ -53,7 +53,14 @@ def public_slots(therapist_id):
     configured = TherapistAvailability.query.filter_by(therapist_id=therapist_id).first() is not None
     if not configured:
         return jsonify(date=selected_date.isoformat(), timezone="Asia/Manila",
-                       availability_configured=False, duration_minutes=duration, slots=[])
+                       availability_configured=False, is_blocked_date=False, duration_minutes=duration, slots=[])
+
+    is_blocked = TherapistUnavailableDate.query.filter_by(
+        therapist_id=therapist_id, unavailable_date=selected_date.isoformat()
+    ).first() is not None
+    if is_blocked:
+        return jsonify(date=selected_date.isoformat(), timezone="Asia/Manila",
+                       availability_configured=True, is_blocked_date=True, duration_minutes=duration, slots=[])
 
     bookings = Appointment.query.filter(
         Appointment.therapist_id == therapist_id,
@@ -83,7 +90,70 @@ def public_slots(therapist_id):
             cursor += timedelta(minutes=30)
     slots.sort()
     return jsonify(date=selected_date.isoformat(), timezone="Asia/Manila",
-                   availability_configured=True, duration_minutes=duration, slots=slots)
+                   availability_configured=True, is_blocked_date=False, duration_minutes=duration, slots=slots)
+
+
+@availability_bp.get("/therapists/<int:therapist_id>/availability/calendar")
+def public_calendar_summary(therapist_id):
+    """Return configured weekdays and specifically blocked dates for a month (YYYY-MM)."""
+    user = current_user()
+    is_own = bool(user and user.role == "therapist" and user.id == therapist_id)
+    if not is_own and not _therapist_is_public(therapist_id):
+        return jsonify(error="Therapist is unavailable."), 404
+    month_str = str(request.args.get("month", "")).strip()
+    if month_str:
+        try:
+            year, month = map(int, month_str.split("-"))
+            date(year, month, 1)
+            prefix = f"{year:04d}-{month:02d}-"
+        except (TypeError, ValueError):
+            return jsonify(error="Provide a valid month (YYYY-MM)."), 400
+    else:
+        today_local = datetime.now(MANILA_TIME).date()
+        prefix = f"{today_local.year:04d}-{today_local.month:02d}-"
+
+    weekdays = sorted({
+        row.weekday for row in TherapistAvailability.query.filter_by(therapist_id=therapist_id).all()
+    })
+    blocked_rows = TherapistUnavailableDate.query.filter(
+        TherapistUnavailableDate.therapist_id == therapist_id,
+        TherapistUnavailableDate.unavailable_date.startswith(prefix),
+    ).order_by(TherapistUnavailableDate.unavailable_date.asc()).all()
+    return jsonify(
+        timezone="Asia/Manila",
+        availability_configured=len(weekdays) > 0,
+        available_weekdays=weekdays,
+        blocked_dates=[r.unavailable_date for r in blocked_rows],
+    )
+
+
+def _find_future_conflicts(therapist_id, is_still_valid):
+    now_utc = datetime.now(UTC)
+    active_appts = Appointment.query.filter(
+        Appointment.therapist_id == therapist_id,
+        db.func.lower(Appointment.status).in_(["pending", "confirmed"]),
+    ).order_by(Appointment.scheduled_at.asc(), Appointment.id.asc()).all()
+
+    conflicts = []
+    for appt in active_appts:
+        try:
+            start_utc = _appointment_start(appt)
+        except (TypeError, ValueError):
+            continue
+        end_utc = start_utc + timedelta(minutes=appt.duration_minutes or 50)
+        if end_utc <= now_utc:
+            continue
+        start_local = start_utc.astimezone(MANILA_TIME)
+        end_local = end_utc.astimezone(MANILA_TIME)
+        if not is_still_valid(start_local, end_local):
+            conflicts.append({
+                "appointment_id": appt.id,
+                "client": appt.client_name or (f"Client #{appt.client_id}" if appt.client_id else "Client"),
+                "date": appt.date,
+                "time": appt.time,
+                "status": appt.status,
+            })
+    return conflicts
 
 
 @availability_bp.get("/therapists/me/availability")
@@ -124,38 +194,16 @@ def replace_own_availability():
                for other_day, other_start, other_end in parsed[:index]):
             return jsonify(error="Availability windows on the same day cannot overlap."), 400
 
-    now_utc = datetime.now(UTC)
-    active_appts = Appointment.query.filter(
-        Appointment.therapist_id == user.id,
-        db.func.lower(Appointment.status).in_(["pending", "confirmed"]),
-    ).order_by(Appointment.scheduled_at.asc(), Appointment.id.asc()).all()
-
-    conflicts = []
-    for appt in active_appts:
-        try:
-            start_utc = _appointment_start(appt)
-        except (TypeError, ValueError):
-            continue
-        end_utc = start_utc + timedelta(minutes=appt.duration_minutes or 50)
-        if end_utc <= now_utc:
-            continue
-        start_local = start_utc.astimezone(MANILA_TIME)
-        end_local = end_utc.astimezone(MANILA_TIME)
-        fits = any(
+    conflicts = _find_future_conflicts(
+        user.id,
+        lambda start_local, end_local: any(
             w_day == start_local.weekday()
             and w_start <= start_local.time()
             and end_local.date() == start_local.date()
             and end_local.time() <= w_end
             for w_day, w_start, w_end in parsed
-        )
-        if not fits:
-            conflicts.append({
-                "appointment_id": appt.id,
-                "client": appt.client_name or (f"Client #{appt.client_id}" if appt.client_id else "Client"),
-                "date": appt.date,
-                "time": appt.time,
-                "status": appt.status,
-            })
+        ),
+    )
 
     if conflicts:
         return jsonify(
@@ -171,3 +219,52 @@ def replace_own_availability():
     ])
     db.session.commit()
     return own_availability()
+
+
+@availability_bp.get("/therapists/me/unavailable-dates")
+@role_required("therapist")
+def own_unavailable_dates():
+    user = current_user()
+    rows = TherapistUnavailableDate.query.filter_by(therapist_id=user.id).order_by(
+        TherapistUnavailableDate.unavailable_date.asc()
+    ).all()
+    return jsonify(dates=[row.unavailable_date for row in rows])
+
+
+@availability_bp.put("/therapists/me/unavailable-dates")
+@csrf_required
+@role_required("therapist")
+def replace_own_unavailable_dates():
+    user = current_user()
+    payload = request.get_json(silent=True) or {}
+    raw_dates = payload.get("dates")
+    if not isinstance(raw_dates, list) or len(raw_dates) > 365:
+        return jsonify(error="dates must be an array with no more than 365 entries."), 400
+
+    parsed_dates = set()
+    for raw in raw_dates:
+        if not isinstance(raw, str):
+            return jsonify(error="Each date must use YYYY-MM-DD format."), 400
+        try:
+            parsed_d = date.fromisoformat(raw.strip())
+        except ValueError:
+            return jsonify(error=f"Invalid date '{raw}'. Use YYYY-MM-DD format."), 400
+        parsed_dates.add(parsed_d.isoformat())
+
+    conflicts = _find_future_conflicts(
+        user.id,
+        lambda start_local, _end_local: start_local.date().isoformat() not in parsed_dates,
+    )
+    if conflicts:
+        return jsonify(
+            error="Cannot mark these dates unavailable because existing appointments are scheduled on them. Please resolve them in Appointments first.",
+            conflicts=conflicts,
+        ), 409
+
+    TherapistUnavailableDate.query.filter_by(therapist_id=user.id).delete(synchronize_session=False)
+    db.session.add_all([
+        TherapistUnavailableDate(therapist_id=user.id, unavailable_date=d_str)
+        for d_str in sorted(parsed_dates)
+    ])
+    db.session.commit()
+    return own_unavailable_dates()

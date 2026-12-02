@@ -20,7 +20,6 @@
     </div>
     <div class="profile-actions">
       <button type="button" class="btn-plum" id="openProfileEditor">Edit Profile</button>
-      <a class="privacy-link" href="/settings?role={{ role }}">Account Settings ↗</a>
     </div>
   </div>
 
@@ -82,6 +81,42 @@
   <div class="avail-footer">
     <span class="save-notice" id="availNotice" aria-live="polite"></span>
     <button type="button" class="btn-plum" id="saveAvailBtn">Save Availability</button>
+  </div>
+</section>
+
+<section class="account-panel avail-panel" id="unavailableDatesSection" aria-labelledby="unavailDatesHeading">
+  <div class="avail-header">
+    <div>
+      <h2 id="unavailDatesHeading">Specific Unavailable Dates</h2>
+      <p class="avail-sub">Mark specific calendar dates as unavailable (exceptions to your weekly schedule, Asia/Manila). Blocked dates appear gray and cannot be booked.</p>
+    </div>
+  </div>
+
+  <div class="unavail-grid">
+    <div class="unavail-cal-card">
+      <div class="unavail-cal-head">
+        <button type="button" class="avail-btn-sm" id="unavailCalPrev" aria-label="Previous month">←</button>
+        <strong id="unavailCalTitle">—</strong>
+        <button type="button" class="avail-btn-sm" id="unavailCalNext" aria-label="Next month">→</button>
+      </div>
+      <div class="unavail-weekdays" aria-hidden="true">
+        <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+      </div>
+      <div class="unavail-days" id="unavailCalGrid" role="grid" aria-label="Select unavailable dates"></div>
+    </div>
+
+    <div class="unavail-selected-panel">
+      <h3>Marked Unavailable Dates</h3>
+      <p class="avail-sub">Click a date on the calendar to block or unblock it, then save.</p>
+      <ul class="unavail-chip-list" id="unavailDateList" aria-live="polite"></ul>
+    </div>
+  </div>
+
+  <div class="avail-conflicts" id="unavailDateConflicts" hidden></div>
+
+  <div class="avail-footer">
+    <span class="save-notice" id="unavailDateNotice" aria-live="polite"></span>
+    <button type="button" class="btn-plum" id="saveUnavailDatesBtn">Save Unavailable Dates</button>
   </div>
 </section>
 
@@ -197,7 +232,7 @@
 
   const TIME_OPTIONS = [];
   for (let h = 6; h <= 22; h += 1) {
-    for (let m = 0; m < 60; m += 30) {
+    for (let m = 0; m < 60; m += 15) {
       if (h === 22 && m > 0) continue;
       const val = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
       const hour12 = h % 12 === 0 ? 12 : h % 12;
@@ -324,6 +359,7 @@
 
       availList.appendChild(row);
     });
+    if (window.initSolaceDropdowns) window.initSolaceDropdowns(availList);
   }
 
   function showAvailError(msg, conflicts) {
@@ -436,6 +472,186 @@
   });
 
   loadAvailability();
+
+  // ---- Specific Unavailable Dates ----
+  const unavailCalTitle = document.getElementById('unavailCalTitle');
+  const unavailCalGrid = document.getElementById('unavailCalGrid');
+  const unavailCalPrev = document.getElementById('unavailCalPrev');
+  const unavailCalNext = document.getElementById('unavailCalNext');
+  const unavailDateList = document.getElementById('unavailDateList');
+  const unavailDateNotice = document.getElementById('unavailDateNotice');
+  const unavailDateConflicts = document.getElementById('unavailDateConflicts');
+  const saveUnavailDatesBtn = document.getElementById('saveUnavailDatesBtn');
+
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  let blockedDates = new Set();
+  const todayManila = (() => {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    return parts;
+  })();
+  let calYear = parseInt(todayManila.slice(0, 4), 10);
+  let calMonth = parseInt(todayManila.slice(5, 7), 10) - 1;
+
+  function renderUnavailChips() {
+    if (!unavailDateList) return;
+    unavailDateList.textContent = '';
+    const sorted = Array.from(blockedDates).sort();
+    if (!sorted.length) {
+      const li = document.createElement('li');
+      li.className = 'avail-sub';
+      li.textContent = 'No specific unavailable dates marked.';
+      unavailDateList.appendChild(li);
+      return;
+    }
+    sorted.forEach((iso) => {
+      const li = document.createElement('li');
+      li.className = 'unavail-chip';
+      const span = document.createElement('span');
+      span.textContent = iso + ' (Unavailable)';
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'avail-btn-sm is-remove';
+      rm.textContent = 'Remove';
+      rm.setAttribute('aria-label', 'Remove unavailable date ' + iso);
+      rm.addEventListener('click', () => {
+        blockedDates.delete(iso);
+        renderUnavailCalendar();
+        renderUnavailChips();
+      });
+      li.appendChild(span);
+      li.appendChild(rm);
+      unavailDateList.appendChild(li);
+    });
+  }
+
+  function renderUnavailCalendar() {
+    if (!unavailCalGrid || !unavailCalTitle) return;
+    unavailCalTitle.textContent = MONTH_NAMES[calMonth] + ' ' + calYear;
+    unavailCalGrid.textContent = '';
+    const firstDay = new Date(calYear, calMonth, 1);
+    const offset = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+    for (let i = 0; i < offset; i += 1) {
+      const pad = document.createElement('span');
+      pad.className = 'unavail-pad';
+      pad.setAttribute('aria-hidden', 'true');
+      unavailCalGrid.appendChild(pad);
+    }
+
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const iso = calYear + '-' + String(calMonth + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      const isPast = iso < todayManila;
+      const isBlocked = blockedDates.has(iso);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'unavail-day-btn' + (isBlocked ? ' is-blocked' : '') + (isPast ? ' is-past' : '');
+      btn.textContent = String(d);
+      btn.dataset.date = iso;
+      btn.disabled = isPast;
+      btn.setAttribute('aria-pressed', isBlocked ? 'true' : 'false');
+      btn.setAttribute('aria-label', iso + (isPast ? ' — Past date' : (isBlocked ? ' — Unavailable (click to unblock)' : ' — Available (click to mark unavailable)')));
+      btn.addEventListener('click', () => {
+        if (isPast) return;
+        if (blockedDates.has(iso)) blockedDates.delete(iso);
+        else blockedDates.add(iso);
+        renderUnavailCalendar();
+        renderUnavailChips();
+      });
+      unavailCalGrid.appendChild(btn);
+    }
+  }
+
+  unavailCalPrev?.addEventListener('click', () => {
+    calMonth -= 1;
+    if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+    renderUnavailCalendar();
+  });
+
+  unavailCalNext?.addEventListener('click', () => {
+    calMonth += 1;
+    if (calMonth > 11) { calMonth = 0; calYear += 1; }
+    renderUnavailCalendar();
+  });
+
+  async function loadUnavailableDates() {
+    try {
+      const res = await fetch('/api/therapists/me/unavailable-dates', { credentials: 'same-origin' });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.dates)) {
+        blockedDates = new Set(data.dates);
+      }
+    } catch (err) {
+      console.error('Could not load unavailable dates:', err);
+    }
+    renderUnavailCalendar();
+    renderUnavailChips();
+  }
+
+  saveUnavailDatesBtn?.addEventListener('click', async () => {
+    if (unavailDateNotice) {
+      unavailDateNotice.textContent = '';
+      unavailDateNotice.classList.remove('is-error');
+    }
+    if (unavailDateConflicts) unavailDateConflicts.hidden = true;
+
+    saveUnavailDatesBtn.disabled = true;
+    const origText = saveUnavailDatesBtn.textContent;
+    saveUnavailDatesBtn.textContent = 'Saving...';
+    try {
+      const csrfRes = await fetch('/api/csrf', { credentials: 'same-origin' });
+      const csrf = await csrfRes.json();
+      if (!csrfRes.ok || !csrf.csrf_token) throw new Error('Could not prepare request.');
+
+      const res = await fetch('/api/therapists/me/unavailable-dates', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf.csrf_token },
+        body: JSON.stringify({ dates: Array.from(blockedDates).sort() })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (unavailDateNotice) {
+          unavailDateNotice.textContent = data.error || 'Could not save unavailable dates.';
+          unavailDateNotice.classList.add('is-error');
+        }
+        if (unavailDateConflicts && data.conflicts && data.conflicts.length) {
+          unavailDateConflicts.textContent = '';
+          const strong = document.createElement('strong');
+          strong.textContent = 'Conflicting appointments must be resolved in Appointments before blocking these dates:';
+          unavailDateConflicts.appendChild(strong);
+          const ul = document.createElement('ul');
+          data.conflicts.forEach((c) => {
+            const li = document.createElement('li');
+            li.textContent = `${c.date} · ${c.time} (${c.status}) — ${c.client}`;
+            ul.appendChild(li);
+          });
+          unavailDateConflicts.appendChild(ul);
+          const link = document.createElement('a');
+          link.href = '/therapist/appointments?tab=upcoming';
+          link.textContent = 'Go to Appointments to resolve conflicts →';
+          unavailDateConflicts.appendChild(link);
+          unavailDateConflicts.hidden = false;
+        }
+        return;
+      }
+      blockedDates = new Set(data.dates || []);
+      renderUnavailCalendar();
+      renderUnavailChips();
+      if (unavailDateNotice) unavailDateNotice.textContent = 'Unavailable dates saved.';
+    } catch (err) {
+      if (unavailDateNotice) {
+        unavailDateNotice.textContent = err.message || 'Could not save unavailable dates.';
+        unavailDateNotice.classList.add('is-error');
+      }
+    } finally {
+      saveUnavailDatesBtn.disabled = false;
+      saveUnavailDatesBtn.textContent = origText;
+    }
+  });
+
+  loadUnavailableDates();
 })();
 </script>
 {% endblock %}

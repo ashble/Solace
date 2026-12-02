@@ -134,6 +134,134 @@
       background-color: #f6f2fa;
     }
 
+    /* ---- Custom SOLACE Dropdown Component (matching Therapist Verification) ---- */
+    .solace-dd {
+      position: relative;
+      display: inline-block;
+    }
+
+    .solace-dd[hidden] {
+      display: none !important;
+    }
+
+    .solace-dd.is-full {
+      display: block;
+      width: 100%;
+    }
+
+    .solace-dd-native {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      padding: 0 !important;
+      margin: -1px !important;
+      overflow: hidden !important;
+      clip: rect(0, 0, 0, 0) !important;
+      white-space: nowrap !important;
+      border: 0 !important;
+      pointer-events: none !important;
+    }
+
+    .solace-dd-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 38px;
+      width: 100%;
+      padding: 8px 14px;
+      border: 1px solid var(--lav-deep);
+      border-radius: 10px;
+      background: #fff;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--plum);
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .solace-dd.is-compact .solace-dd-trigger {
+      min-width: 112px;
+      padding: 7px 12px;
+    }
+
+    .solace-dd-trigger:hover:not(:disabled) {
+      border-color: var(--plum);
+      background-color: #faf7fd;
+    }
+
+    .solace-dd-trigger:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      background-color: #f6f2fa;
+    }
+
+    .solace-dd-value {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .solace-dd-arrow {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      transition: transform 0.15s ease;
+    }
+
+    .solace-dd.is-open .solace-dd-arrow {
+      transform: rotate(180deg);
+    }
+
+    .solace-dd-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: max(100%, 160px);
+      max-height: 240px;
+      overflow-y: auto;
+      background: #fff;
+      border: 1px solid var(--lav);
+      border-radius: 10px;
+      box-shadow: 0 8px 20px rgba(74, 53, 96, 0.14);
+      padding: 6px;
+      z-index: 60;
+    }
+
+    .solace-dd-menu.is-open {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .solace-dd-option {
+      text-align: left;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      font: inherit;
+      font-size: 13px;
+      color: var(--plum);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .solace-dd-option:hover:not(:disabled),
+    .solace-dd-option.is-active {
+      background: #f3ecfa;
+      font-weight: 600;
+    }
+
+    .solace-dd-option:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } aside { position: static; height: auto; } main { padding: 20px; } .cards { grid-template-columns: 1fr !important; } }
     @media (prefers-reduced-motion: reduce) {
       .card,
@@ -141,7 +269,9 @@
       select.filter-select,
       select.fw-status-select,
       .form-field select,
-      .solace-select { transition: none; }
+      .solace-select,
+      .solace-dd-trigger,
+      .solace-dd-arrow { transition: none; }
     }
     
   

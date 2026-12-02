@@ -252,6 +252,29 @@
   var DEFAULT_TIME = '10:00 AM';
   var DASHBOARD_URL = '/client';
   var bookedTimes = new Set();
+  var monthBlockedDates = new Set();
+  var availableWeekdays = null;
+  var monthCalendarLoaded = false;
+
+  async function fetchMonthCalendar(year, monthIndex) {
+    if (!THERAPIST_ID) return;
+    var monthParam = year + '-' + String(monthIndex + 1).padStart(2, '0');
+    try {
+      var res = await fetch(
+        '/api/therapists/' + encodeURIComponent(THERAPIST_ID) + '/availability/calendar?month=' + encodeURIComponent(monthParam),
+        { credentials: 'same-origin' }
+      );
+      if (res.ok) {
+        var data = await res.json();
+        monthBlockedDates = new Set(data.blocked_dates || []);
+        availableWeekdays = data.availability_configured ? new Set(data.available_weekdays || []) : new Set();
+        monthCalendarLoaded = true;
+      }
+    } catch (err) {
+      console.error('Calendar availability check failed:', err);
+    }
+    renderCalendar();
+  }
 
   /* =========================================================
      2. STATE AND HELPERS
@@ -391,14 +414,25 @@
       button.setAttribute('data-day', String(day));
 
       // Disable dates before today.
+      var iso = toIsoDate(date);
+      var pyWeekday = (date.getDay() + 6) % 7;
+      var isBlockedDate = monthBlockedDates.has(iso);
+      var isWeekdayOff = monthCalendarLoaded && availableWeekdays !== null && !availableWeekdays.has(pyWeekday);
+
       if (date < today) {
         button.disabled = true;
-      }
-
-      // Highlight the currently selected date.
-      else if (sameDay(date, selectedDate)) {
+        button.setAttribute('aria-label', iso + ' — Past date');
+      } else if (isBlockedDate || isWeekdayOff) {
+        button.disabled = true;
+        button.classList.add('is-unavailable');
+        if (isBlockedDate) button.classList.add('is-blocked-date');
+        button.setAttribute('aria-label', iso + ' — Unavailable');
+      } else if (sameDay(date, selectedDate)) {
         button.classList.add('is-selected');
         button.setAttribute('aria-pressed', 'true');
+        button.setAttribute('aria-label', iso + ' — Selected');
+      } else {
+        button.setAttribute('aria-label', iso + ' — Available');
       }
 
       grid.appendChild(button);
@@ -417,6 +451,7 @@
     viewMonth = next.getMonth();
 
     renderCalendar();
+    fetchMonthCalendar(viewYear, viewMonth);
   }
 
   /* =========================================================
@@ -579,6 +614,7 @@
 
   function start() {
     renderCalendar();
+    fetchMonthCalendar(viewYear, viewMonth);
     renderTimeSlots();
     updateSummary();
 

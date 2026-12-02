@@ -77,6 +77,9 @@
     </p>
   </div>
   <div class="video-actions">
+    {% if role == 'therapist' %}
+      <a class="video-btn" href="/therapist/appointments?tab=upcoming">← Back to Appointments</a>
+    {% endif %}
     <a class="video-btn" href="/chats{% if demo_unlock %}?demo_unlock=1{% endif %}">← Back to Messages</a>
     {% if can_join and booking.meeting_link %}
       <a class="video-btn primary" href="{{ booking.meeting_link }}" target="_blank" rel="noopener">Open in New Tab ↗</a>
