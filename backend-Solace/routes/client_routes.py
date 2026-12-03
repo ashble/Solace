@@ -129,6 +129,13 @@ def save_daily_reflection():
     db.session.commit()
     return jsonify(reflection={"date": reflection.reflection_date, "question": reflection.question, "answer": reflection.answer})
 
+@client_bp.route("/client/settings")
+@role_required("client")
+def client_settings():
+    from app import render_settings_page
+    return render_settings_page("client")
+
+
 @client_bp.route("/search-therapist")
 def search_therapist():
     therapists = listed_therapists()

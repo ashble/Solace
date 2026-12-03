@@ -63,7 +63,7 @@
   margin: 0 auto 2px;
   /* The supplied logo is brown on white. This drops the white and tints it
      peach. With a transparent PNG you can remove these two lines. */
-  filter: invert(1) grayscale(1) sepia(1) saturate(1.6) brightness(1.15);
+  filter: invert(1) grayscale(1) sepia(0.55) saturate(1.1) hue-rotate(-14deg) brightness(1.12);
   mix-blend-mode: screen;
 }
 

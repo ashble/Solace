@@ -1,18 +1,23 @@
 import os
 import json
+import re
 import sqlite3
 import secrets
+import uuid
 from contextlib import contextmanager
 from datetime import date, datetime
+from werkzeug.utils import secure_filename
 from extensions import db
-from auth_helpers import csrf_required, current_user
+from auth_helpers import _wants_json, csrf_required, current_user, dashboard_url_for
 
 from flask import (
     Flask,
     jsonify,
+    redirect,
     render_template,
     send_from_directory,
     request,
+    url_for,
 )
 
 # ==========================================
@@ -184,53 +189,209 @@ def serve_sean_page_scripts():
 PROFILE_DEFAULTS = {
     "client": {
         "name": "CalmCloud27",
+        "full_name": "CalmCloud27",
         "email": "Client@example.com",
+        "phone": "",
         "profile_type": "Anonymous Profile",
         "bio": "I enjoy quiet moments, meaningful conversations, and finding small ways to grow each day.",
         "privacy": "Anonymous to other users",
         "timezone": "Asia/Manila",
         "contact_preference": "Email",
+        "session_format": "Video",
+        "preferred_time": "Evening",
+        "message_alerts": True,
+        "session_reminders": True,
+        "public_profile": True,
+        "therapist_profile": True,
+        "two_factor": True,
+        "contact_name": "",
+        "contact_phone": "",
     },
     "therapist": {
         "name": "Dr. BBno$",
+        "full_name": "Dr. BBno$",
         "email": "Therapist@example.com",
+        "phone": "",
         "title": "Psychologist",
         "bio": "No introduction added yet.",
+        "about": "No introduction added yet.",
         "education": "Doctorate in Clinical Psychology",
+        "qualification": "Doctorate in Clinical Psychology",
         "specialty": "Psychological wellness",
+        "specializations": "Psychological wellness",
         "certifications": "Licensed professional",
         "availability": "Online and in person",
+        "availability_summary": "-",
         "license": "",
         "session_format": "Online and in person",
+        "timezone": "",
+        "working_days": "Mon,Tue,Wed,Thu,Fri",
+        "working_hours": "09:00-17:00",
+        "client_requests": True,
+        "session_reminders": True,
+        "client_messages": True,
+        "two_factor": True,
     },
     "admin": {
         "name": "Solace Administrator",
+        "full_name": "Solace Administrator",
         "email": "admin@solace.com",
         "title": "System Administrator",
         "bio": "Responsible for keeping the Solace community safe, supportive, and running smoothly.",
         "department": "Trust and Safety",
         "access_level": "Full platform administration",
         "security_status": "Two-step verification enabled",
+        "two_factor": True,
         "notification_email": True,
         "notification_security": True,
         "notification_reports": True,
     },
 }
 
+_DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_ALLOWED_CRED_EXTS = {"png", "jpg", "jpeg", "webp", "pdf"}
+
+
+def _format_days_range(days):
+    indices = sorted({_DAY_NAMES.index(d) for d in days if d in _DAY_NAMES})
+    parts = []
+    i = 0
+    while i < len(indices):
+        j = i
+        while j + 1 < len(indices) and indices[j + 1] == indices[j] + 1:
+            j += 1
+        if j - i >= 2:
+            parts.append(f"{_DAY_NAMES[indices[i]]}–{_DAY_NAMES[indices[j]]}")
+        else:
+            for k in range(i, j + 1):
+                parts.append(_DAY_NAMES[indices[k]])
+        i = j + 1
+    return ", ".join(parts)
+
+
+def _format_hours_summary(days, start_time, end_time):
+    if not days or not start_time or not end_time:
+        return "No hours set"
+    s = start_time[1:] if start_time.startswith("0") else start_time
+    e = end_time[1:] if end_time.startswith("0") else end_time
+    return f"{_format_days_range(days)} · {s}–{e}"
+
+
+def _as_bool(value, default=False):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"true", "1", "yes", "on"}
+    if value is None:
+        return default
+    return bool(value)
+
 
 def saved_profile(role, user_id=None):
     if user_id is not None:
-        from models import UserProfile
+        from models import TherapistAvailability, TherapistProfile, TherapistVerification, UserProfile
         account_profile = UserProfile.query.filter_by(user_id=user_id).first()
         data = json.loads(account_profile.data) if account_profile else {}
         user = db.session.get(User, user_id)
-        return {**PROFILE_DEFAULTS[role], **data,
-                "name": user.name if user else PROFILE_DEFAULTS[role]["name"],
-                "email": user.email if user else PROFILE_DEFAULTS[role]["email"]}
+        merged = {
+            **PROFILE_DEFAULTS[role],
+            **data,
+            "name": user.name if user else PROFILE_DEFAULTS[role]["name"],
+            "full_name": user.name if user else PROFILE_DEFAULTS[role]["name"],
+            "email": user.email if user else PROFILE_DEFAULTS[role]["email"],
+        }
+        if role == "therapist":
+            tp = TherapistProfile.query.filter_by(user_id=user_id).first()
+            if tp:
+                if tp.bio and not data.get("about"):
+                    merged["bio"] = tp.bio
+                    merged["about"] = tp.bio
+                if tp.specialties and not data.get("specializations"):
+                    merged["specialty"] = tp.specialties
+                    merged["specializations"] = tp.specialties
+                if tp.contact_phone and not data.get("phone"):
+                    merged["phone"] = tp.contact_phone
+            latest_verif = (
+                TherapistVerification.query
+                .filter_by(user_id=user_id)
+                .order_by(TherapistVerification.id.desc())
+                .first()
+            )
+            if latest_verif:
+                if latest_verif.license_number and not data.get("license"):
+                    merged["license"] = latest_verif.license_number
+                if latest_verif.license_document_url:
+                    merged["credentials_label"] = os.path.basename(latest_verif.license_document_url)
+            avail_rows = (
+                TherapistAvailability.query
+                .filter_by(therapist_id=user_id)
+                .order_by(TherapistAvailability.weekday, TherapistAvailability.start_time)
+                .all()
+            )
+            if avail_rows:
+                days_list = [_DAY_NAMES[w] for w in sorted({r.weekday for r in avail_rows if 0 <= r.weekday < 7})]
+                start_t = min(r.start_time for r in avail_rows)
+                end_t = max(r.end_time for r in avail_rows)
+                summary = _format_hours_summary(days_list, start_t, end_t)
+                merged["working_days_list"] = days_list
+                merged["working_days"] = ",".join(days_list)
+                merged["hours_start"] = start_t
+                merged["hours_end"] = end_t
+                merged["working_hours"] = f"{start_t}-{end_t}"
+                merged["hours_summary"] = summary
+                if not data.get("availability_summary") or data.get("availability_summary") == "-":
+                    merged["availability_summary"] = summary
+            else:
+                days_list = [d for d in str(merged.get("working_days", "")).split(",") if d in _DAY_NAMES]
+                wh = str(merged.get("working_hours", "09:00-17:00")).split("-", 1)
+                start_t = wh[0] if len(wh) == 2 and wh[0] else "09:00"
+                end_t = wh[1] if len(wh) == 2 and wh[1] else "17:00"
+                merged["working_days_list"] = days_list
+                merged["hours_start"] = start_t
+                merged["hours_end"] = end_t
+                merged["hours_summary"] = _format_hours_summary(days_list, start_t, end_t)
+        return merged
     with get_db() as conn:
         row = conn.execute("SELECT data FROM profiles WHERE role = ?", (role,)).fetchone()
     saved_data = json.loads(row["data"]) if row else {}
     return {**PROFILE_DEFAULTS[role], **saved_data}
+
+
+def render_settings_page(expected_role=None):
+    user_record = current_user()
+    if not user_record or user_record.status != "active":
+        if _wants_json():
+            return jsonify(error="Authentication required."), 401
+        return redirect("/login")
+    role = user_record.role
+    if role not in PROFILE_DEFAULTS:
+        if _wants_json():
+            return jsonify(error="Settings unavailable for this account."), 403
+        return redirect("/")
+    if expected_role and role != expected_role:
+        if _wants_json():
+            return jsonify(error="You do not have permission to view these settings."), 403
+        return redirect(dashboard_url_for(role))
+    profile = saved_profile(role, user_record.id)
+    user = {
+        "name": profile["name"],
+        "display_name": profile["name"],
+        "role": "Administrator" if role == "admin" else role.capitalize(),
+    }
+    templates = (
+        ["therapist-settings.html", "settings.html", "index.html"]
+        if role == "therapist"
+        else ["settings.html", "index.html"]
+    )
+    return render_first_template(
+        templates,
+        role=role,
+        active_tab="settings",
+        active_page="settings",
+        profile=profile,
+        user=user,
+    )
 
 
 @app.route("/profile")
@@ -264,26 +425,17 @@ def profile_page():
 
 @app.route("/settings")
 def settings_page():
-    user_record = current_user()
-    if not user_record or user_record.status != "active":
-        return jsonify(error="Authentication required."), 401
-    role = user_record.role
-    if role not in PROFILE_DEFAULTS:
-        return jsonify(error="Settings unavailable for this account."), 403
-    profile = saved_profile(role, user_record.id)
-    user = {
-        "name": profile["name"],
-        "display_name": profile["name"],
-        "role": "Administrator" if role == "admin" else role.capitalize(),
-    }
-    return render_first_template(
-        ["settings.html", "index.html"],
-        role=role,
-        active_tab="settings",
-        active_page="settings",
-        profile=profile,
-        user=user,
-    )
+    return render_settings_page()
+
+
+@app.route("/settings.html")
+def settings_html_redirect():
+    return redirect("/settings")
+
+
+@app.route("/therapist-settings.html")
+def therapist_settings_html_redirect():
+    return redirect("/therapist/settings")
 
 
 @app.route("/api/profile/<role>", methods=["PUT"])
@@ -296,19 +448,171 @@ def update_profile(role):
         return jsonify(error="Authentication required."), 401
     if user_record.role != role:
         return jsonify(error="You can only update your own profile."), 403
-    payload = request.get_json(silent=True) or {}
+
+    is_json = request.is_json
+    payload = request.get_json(silent=True) if is_json else request.form.to_dict()
+    payload = payload or {}
+
     profile = saved_profile(role, user_record.id)
-    profile.update({k: v for k, v in payload.items() if k in PROFILE_DEFAULTS[role] and k not in {"email"}})
-    updated_name = str(payload.get("name", "")).strip()
+    bool_keys = {
+        "message_alerts", "session_reminders", "public_profile", "therapist_profile",
+        "two_factor", "client_requests", "client_messages",
+        "notification_email", "notification_security", "notification_reports",
+    }
+
+    for k, v in payload.items():
+        if k in PROFILE_DEFAULTS[role] and k != "email":
+            profile[k] = _as_bool(v, profile.get(k, False)) if k in bool_keys else v
+
+    updated_name = str(payload.get("full_name") or payload.get("name") or "").strip()
     if updated_name:
-        user_record.name = updated_name[:120]
-        profile["name"] = user_record.name
-    from models import UserProfile
+        if len(updated_name) > 120:
+            return jsonify(error="Full name must be 120 characters or fewer."), 400
+        user_record.name = updated_name
+        profile["name"] = updated_name
+        profile["full_name"] = updated_name
+
+    updated_email = str(payload.get("email") or "").strip().lower()
+    if updated_email and updated_email != (user_record.email or "").lower():
+        if not _EMAIL_RE.match(updated_email) or len(updated_email) > 120:
+            return jsonify(error="Enter a valid email address."), 400
+        existing = User.query.filter(db.func.lower(User.email) == updated_email, User.id != user_record.id).first()
+        if existing:
+            return jsonify(error="An account with this email already exists."), 409
+        user_record.email = updated_email
+        profile["email"] = updated_email
+
+    # Keep legacy profile keys and new settings keys synchronized
+    if "about" in payload:
+        profile["bio"] = str(payload["about"])
+    elif "bio" in payload:
+        profile["about"] = str(payload["bio"])
+    if "specializations" in payload:
+        profile["specialty"] = str(payload["specializations"])
+    elif "specialty" in payload:
+        profile["specializations"] = str(payload["specialty"])
+    if "qualification" in payload:
+        profile["education"] = str(payload["qualification"])
+        profile["certifications"] = str(payload["qualification"])
+    elif "certifications" in payload:
+        profile["qualification"] = str(payload["certifications"])
+    if "availability_summary" in payload and str(payload["availability_summary"]).strip() not in {"", "-"}:
+        profile["availability"] = str(payload["availability_summary"])
+
+    from models import TherapistAvailability, TherapistProfile, TherapistVerification, UserProfile
+    from routes.availability_routes import _find_future_conflicts, _parse_clock
+
+    if role == "therapist":
+        # Handle optional credential file upload from Therapist Settings
+        uploaded = request.files.get("credentials") if request.files else None
+        if uploaded and uploaded.filename:
+            if "." not in uploaded.filename or uploaded.filename.rsplit(".", 1)[1].lower() not in _ALLOWED_CRED_EXTS:
+                return jsonify(error="Credentials must be a PNG, JPG, WEBP, or PDF file."), 400
+            uploaded.stream.seek(0, os.SEEK_END)
+            size = uploaded.stream.tell()
+            uploaded.stream.seek(0)
+            if size > 10 * 1024 * 1024:
+                return jsonify(error="Credential document must be 10 MB or smaller."), 400
+            original = secure_filename(uploaded.filename) or "credential"
+            ext = original.rsplit(".", 1)[1].lower()
+            stored_name = f"{uuid.uuid4().hex}.{ext}"
+            upload_dir = app.config.get("CREDENTIAL_UPLOAD_FOLDER")
+            os.makedirs(upload_dir, exist_ok=True)
+            uploaded.save(os.path.join(upload_dir, stored_name))
+            verif = (
+                TherapistVerification.query
+                .filter_by(user_id=user_record.id)
+                .order_by(TherapistVerification.id.desc())
+                .first()
+            )
+            if verif:
+                verif.license_document_url = f"/admin/therapist/document/{verif.id}/{stored_name}"
+            else:
+                verif = TherapistVerification(
+                    user_id=user_record.id,
+                    license_number=str(profile.get("license") or "").strip() or "Pending",
+                    specialization=str(profile.get("specializations") or "Mental Health Counseling")[:120],
+                    license_document_url=stored_name,
+                    status="approved" if user_record.status == "active" else "pending",
+                )
+                db.session.add(verif)
+                db.session.flush()
+                verif.license_document_url = f"/admin/therapist/document/{verif.id}/{stored_name}"
+            profile["credentials_label"] = original
+
+        tp = TherapistProfile.query.filter_by(user_id=user_record.id).first()
+        if tp:
+            if "about" in payload or "bio" in payload:
+                tp.bio = profile.get("bio") or None
+            if "specializations" in payload or "specialty" in payload:
+                tp.specialties = profile.get("specializations") or None
+            if "phone" in payload:
+                tp.contact_phone = str(payload.get("phone") or "").strip()[:40] or None
+
+        if "license" in payload and str(payload["license"]).strip():
+            verif = (
+                TherapistVerification.query
+                .filter_by(user_id=user_record.id)
+                .order_by(TherapistVerification.id.desc())
+                .first()
+            )
+            if verif:
+                verif.license_number = str(payload["license"]).strip()[:80]
+
+        if _as_bool(payload.get("sync_availability"), False):
+            raw_days = [d.strip() for d in str(payload.get("working_days", "")).split(",") if d.strip() in _DAY_NAMES]
+            wh_parts = str(payload.get("working_hours", "")).split("-", 1)
+            if len(wh_parts) != 2:
+                return jsonify(error="Working hours must be in HH:MM-HH:MM format."), 400
+            try:
+                start_clock = _parse_clock(wh_parts[0].strip())
+                end_clock = _parse_clock(wh_parts[1].strip())
+            except ValueError as exc:
+                return jsonify(error=str(exc)), 400
+            if raw_days and start_clock >= end_clock:
+                return jsonify(error="End time must be after start time."), 400
+
+            weekdays = sorted({_DAY_NAMES.index(d) for d in raw_days})
+            conflicts = _find_future_conflicts(
+                user_record.id,
+                lambda start_local, end_local: any(
+                    wd == start_local.weekday()
+                    and start_clock <= start_local.time()
+                    and end_local.date() == start_local.date()
+                    and end_local.time() <= end_clock
+                    for wd in weekdays
+                ),
+            )
+            if conflicts:
+                return jsonify(
+                    error="Cannot update working hours because they conflict with existing appointments.",
+                    conflicts=conflicts,
+                ), 409
+
+            TherapistAvailability.query.filter_by(therapist_id=user_record.id).delete(synchronize_session=False)
+            db.session.add_all([
+                TherapistAvailability(
+                    therapist_id=user_record.id,
+                    weekday=wd,
+                    start_time=start_clock.strftime("%H:%M"),
+                    end_time=end_clock.strftime("%H:%M"),
+                )
+                for wd in weekdays
+            ])
+            summary = _format_hours_summary([_DAY_NAMES[w] for w in weekdays], start_clock.strftime("%H:%M"), end_clock.strftime("%H:%M"))
+            profile["working_days"] = ",".join([_DAY_NAMES[w] for w in weekdays])
+            profile["working_hours"] = f"{start_clock.strftime('%H:%M')}-{end_clock.strftime('%H:%M')}"
+            profile["hours_summary"] = summary
+            profile["availability_summary"] = summary
+            profile["availability"] = summary
+
+    # Strip ephemeral display-only fields before persisting
+    persist_data = {k: v for k, v in profile.items() if k not in {"working_days_list", "hours_start", "hours_end", "hours_summary", "credentials_label"}}
     account_profile = UserProfile.query.filter_by(user_id=user_record.id).first()
     if account_profile:
-        account_profile.data = json.dumps(profile)
+        account_profile.data = json.dumps(persist_data)
     else:
-        account_profile = UserProfile(user_id=user_record.id, data=json.dumps(profile))
+        account_profile = UserProfile(user_id=user_record.id, data=json.dumps(persist_data))
         db.session.add(account_profile)
     db.session.commit()
     return jsonify(profile)

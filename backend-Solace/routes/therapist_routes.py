@@ -89,6 +89,13 @@ def _format_rows(items):
     return rows
 
 
+@therapist_bp.route("/therapist/settings")
+@role_required("therapist")
+def therapist_settings():
+    from app import render_settings_page
+    return render_settings_page("therapist")
+
+
 @therapist_bp.route("/therapist/bookings")
 @role_required("therapist")
 def therapist_bookings():

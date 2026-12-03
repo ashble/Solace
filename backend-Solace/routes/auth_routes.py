@@ -5,13 +5,21 @@ import re
 import secrets
 import uuid
 
-from flask import Blueprint, current_app, jsonify, redirect, render_template, request, session
+from flask import Blueprint, current_app, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
-from auth_helpers import csrf_required, current_user, dashboard_url_for
+from auth_helpers import csrf_required, current_user, dashboard_url_for, login_required
 from extensions import db
-from models import TherapistProfile, TherapistVerification, User, UserProfile
+from models import (
+    DailyReflection,
+    TherapistAvailability,
+    TherapistProfile,
+    TherapistUnavailableDate,
+    TherapistVerification,
+    User,
+    UserProfile,
+)
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -46,9 +54,19 @@ def login():
     return render_template("login.html")
 
 
+@auth_bp.route("/login.html")
+def login_html_redirect():
+    return redirect(url_for("auth.login"))
+
+
 @auth_bp.route("/register")
 def register():
     return render_template("register.html")
+
+
+@auth_bp.route("/register.html")
+def register_html_redirect():
+    return redirect(url_for("auth.register"))
 
 
 @auth_bp.get("/logout")
@@ -244,5 +262,50 @@ def api_logout():
     if user:
         user.last_seen_at = None
         db.session.commit()
+    session.clear()
+    return jsonify(ok=True, redirect="/")
+
+
+@auth_bp.post("/api/auth/change-password")
+@login_required
+@csrf_required
+def api_change_password():
+    user = current_user()
+    payload = request.get_json(silent=True) or {}
+    current_password = str(payload.get("current_password") or "")
+    new_password = str(payload.get("new_password") or "")
+
+    if not current_password:
+        return jsonify(error="Current password is required."), 400
+    if not check_password_hash(user.password_hash, current_password):
+        return jsonify(error="Current password is incorrect."), 400
+    if len(new_password) < 8:
+        return jsonify(error="New password must be at least 8 characters."), 400
+
+    user.password_hash = generate_password_hash(new_password)
+    db.session.commit()
+    return jsonify(ok=True, message="Password updated.")
+
+
+@auth_bp.delete("/api/auth/account")
+@login_required
+@csrf_required
+def api_delete_account():
+    user = current_user()
+    if user.role == "admin":
+        return jsonify(error="Administrator accounts cannot be deleted from settings."), 403
+
+    DailyReflection.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    UserProfile.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    TherapistAvailability.query.filter_by(therapist_id=user.id).delete(synchronize_session=False)
+    TherapistUnavailableDate.query.filter_by(therapist_id=user.id).delete(synchronize_session=False)
+    if user.therapist_profile:
+        user.therapist_profile.is_listed = False
+
+    user.status = "deleted"
+    user.name = "Deleted Account"
+    user.email = f"deleted-{user.id}-{secrets.token_hex(4)}@deleted.local"
+    user.last_seen_at = None
+    db.session.commit()
     session.clear()
     return jsonify(ok=True, redirect="/")

@@ -41,6 +41,13 @@ def admin_dashboard():
                            pending_verifications=pending_verifications, recent_reports=recent_reports)
 
 
+@admin_bp.route("/admin/settings")
+@role_required("admin")
+def admin_settings():
+    from app import render_settings_page
+    return render_settings_page("admin")
+
+
 @admin_bp.route("/admin/users")
 @admin_bp.route("/admin/user-management")
 @role_required("admin")
