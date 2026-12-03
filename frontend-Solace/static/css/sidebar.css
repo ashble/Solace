@@ -7,7 +7,7 @@
 
     .layout { 
       display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; }
-      aside { background: var(--lav); padding: 22px 16px; display: flex; flex-direction: column; }
+      aside { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--lav); padding: 22px 16px; display: flex; flex-direction: column; }
 
     .logo { 
       display: block; padding-bottom: 14px; border-bottom: 1px solid var(--lav-deep); }
@@ -25,31 +25,19 @@
       margin-top: auto; text-align: center; background: #fff; border-radius: 8px; padding: 9px; font-size: 13px; color: #c0394b; text-decoration: none; }
 
     main { 
-      padding: 24px 40px 48px; }
+      padding: 24px 40px 48px; min-width: 0; }
 
     .topbar { 
       display: flex; justify-content: flex-end; position: relative; }
 
     .user-pill { 
-      display: flex; align-items: center; gap: 10px; background: var(--lav); border: 0; border-radius: 999px; padding: 6px 18px 6px 6px; font: inherit; color: var(--plum); cursor: pointer; }
+      display: flex; align-items: center; gap: 10px; background: var(--lav); border: 0; border-radius: 999px; padding: 6px 18px 6px 6px; font: inherit; color: var(--plum); }
 
     .avatar { 
       width: 28px; height: 28px; border-radius: 50%; background: var(--plum); }
 
     .user-pill small { 
       display: block; font-size: 10px; text-align: left; }
-
-    .menu { 
-      display: none; position: absolute; top: 46px; right: 0; background: #fff; border-radius: 10px; box-shadow: 0 6px 20px rgba(74,53,96,.18); padding: 6px; z-index: 5; }
-    
-    .menu.open { 
-      display: block; }
-
-    .menu a { 
-      display: block; padding: 8px 16px; font-size: 13px; color: var(--plum); text-decoration: none; border-radius: 6px; }
-    
-    .menu a:hover { 
-      background: #f3ecfa; }
 
     h1 { 
       font-family: "Playfair Display", serif; font-weight: 500; font-size: 26px; }
@@ -102,8 +90,189 @@
     :focus-visible { 
       outline: 3px solid var(--lav-deep); outline-offset: 2px; }
 
-    @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } main { padding: 20px; } .cards { grid-template-columns: 1fr !important; } }
-    @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+    /* ---- Standardized Dropdown Styling (Therapist Verification reference) ---- */
+    select.toolbar-select,
+    select.filter-select,
+    select.fw-status-select,
+    .form-field select,
+    .solace-select {
+      appearance: none;
+      -webkit-appearance: none;
+      min-height: 38px;
+      padding: 8px 34px 8px 14px;
+      border: 1px solid var(--lav-deep);
+      border-radius: 10px;
+      background-color: #fff;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%234a3560' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 16px 16px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--plum);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    select.toolbar-select:hover:not(:disabled),
+    select.filter-select:hover:not(:disabled),
+    select.fw-status-select:hover:not(:disabled),
+    .form-field select:hover:not(:disabled),
+    .solace-select:hover:not(:disabled) {
+      border-color: var(--plum);
+      background-color: #faf7fd;
+    }
+
+    select.toolbar-select:disabled,
+    select.filter-select:disabled,
+    select.fw-status-select:disabled,
+    .form-field select:disabled,
+    .solace-select:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      background-color: #f6f2fa;
+    }
+
+    /* ---- Custom SOLACE Dropdown Component (matching Therapist Verification) ---- */
+    .solace-dd {
+      position: relative;
+      display: inline-block;
+    }
+
+    .solace-dd[hidden] {
+      display: none !important;
+    }
+
+    .solace-dd.is-full {
+      display: block;
+      width: 100%;
+    }
+
+    .solace-dd-native {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      padding: 0 !important;
+      margin: -1px !important;
+      overflow: hidden !important;
+      clip: rect(0, 0, 0, 0) !important;
+      white-space: nowrap !important;
+      border: 0 !important;
+      pointer-events: none !important;
+    }
+
+    .solace-dd-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 38px;
+      width: 100%;
+      padding: 8px 14px;
+      border: 1px solid var(--lav-deep);
+      border-radius: 10px;
+      background: #fff;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--plum);
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .solace-dd.is-compact .solace-dd-trigger {
+      min-width: 112px;
+      padding: 7px 12px;
+    }
+
+    .solace-dd-trigger:hover:not(:disabled) {
+      border-color: var(--plum);
+      background-color: #faf7fd;
+    }
+
+    .solace-dd-trigger:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      background-color: #f6f2fa;
+    }
+
+    .solace-dd-value {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .solace-dd-arrow {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      transition: transform 0.15s ease;
+    }
+
+    .solace-dd.is-open .solace-dd-arrow {
+      transform: rotate(180deg);
+    }
+
+    .solace-dd-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: max(100%, 160px);
+      max-height: 240px;
+      overflow-y: auto;
+      background: #fff;
+      border: 1px solid var(--lav);
+      border-radius: 10px;
+      box-shadow: 0 8px 20px rgba(74, 53, 96, 0.14);
+      padding: 6px;
+      z-index: 60;
+    }
+
+    .solace-dd-menu.is-open {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .solace-dd-option {
+      text-align: left;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      font: inherit;
+      font-size: 13px;
+      color: var(--plum);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .solace-dd-option:hover:not(:disabled),
+    .solace-dd-option.is-active {
+      background: #f3ecfa;
+      font-weight: 600;
+    }
+
+    .solace-dd-option:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } aside { position: static; height: auto; } main { padding: 20px; } .cards { grid-template-columns: 1fr !important; } }
+    @media (prefers-reduced-motion: reduce) {
+      .card,
+      select.toolbar-select,
+      select.filter-select,
+      select.fw-status-select,
+      .form-field select,
+      .solace-select,
+      .solace-dd-trigger,
+      .solace-dd-arrow { transition: none; }
+    }
     
   
   .two { grid-template-columns: 1fr 1fr; }
@@ -143,3 +312,140 @@
     font-size: 13px; box-shadow: 0 1px 4px rgba(74,53,96,.12);
 }
 .logout .nav-icon { width: 16px; height: 16px; }
+
+  /* ---- Client dashboard Daily Reminder & Daily Question ---- */
+  .card.dash-lavender {
+    background: #d8c1ea;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .card.dash-lavender:hover {
+    box-shadow: 0 8px 20px rgba(74, 53, 96, 0.16);
+  }
+
+  .card .icon img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
+  }
+
+  .daily-reminder {
+    margin-top: 22px;
+    background: #eccbe0;
+    border-radius: 16px;
+    padding: 18px 24px;
+    box-shadow: 0 4px 12px rgba(74, 53, 96, 0.1);
+  }
+
+  .daily-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: "Playfair Display", serif;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--plum);
+  }
+
+  .daily-head svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .daily-reminder p {
+    margin-top: 8px;
+    padding-left: 26px;
+    font-size: 12px;
+    color: #5e4873;
+  }
+
+  .daily-question {
+    margin-top: 18px;
+    background: #fff;
+    border: 1px solid var(--lav);
+    border-radius: 16px;
+    padding: 20px 24px;
+    box-shadow: 0 4px 12px rgba(74, 53, 96, 0.08);
+  }
+
+  .daily-question-prompt {
+    margin: 10px 0 10px 26px;
+    font-size: 12px;
+    color: var(--plum);
+  }
+
+  .daily-question-form {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-left: 26px;
+  }
+
+  .daily-question-input {
+    flex: 1;
+    height: 42px;
+    padding: 0 16px;
+    border: 1px solid var(--lav);
+    border-radius: 12px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--plum);
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(74, 53, 96, 0.05);
+  }
+
+  .daily-question-input::placeholder {
+    color: #b7a7c7;
+  }
+
+  .daily-question-submit {
+    height: 42px;
+    padding: 0 28px;
+    border: 0;
+    border-radius: 12px;
+    background: #eccbe0;
+    color: var(--plum);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(74, 53, 96, 0.1);
+    transition: background 0.15s ease;
+  }
+
+  .daily-question-submit:hover {
+    background: #e2b8d3;
+  }
+
+  .daily-question-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .daily-question-status {
+    margin: 8px 0 0 26px;
+    font-size: 12px;
+    color: #1f6f4a;
+  }
+
+  .daily-question-status.is-error {
+    color: #b3354f;
+  }
+
+  @media (max-width: 640px) {
+    .daily-reminder p,
+    .daily-question-prompt,
+    .daily-question-form,
+    .daily-question-status {
+      padding-left: 0;
+      margin-left: 0;
+    }
+
+    .daily-question-form {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }

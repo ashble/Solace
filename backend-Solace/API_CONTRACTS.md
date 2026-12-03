@@ -1,218 +1,166 @@
-# Solace API contracts
+# Solace API Contracts
 
-This document describes the API routes currently registered by `backend-Solace`. It is a snapshot of the implementation, including current limitations; it is not a promise that unfinished UI flows already work end to end.
+This document reflects the current API and session-gated endpoints implemented in `backend-Solace`.
 
-All examples use the Flask app origin. JSON requests should send `Content-Type: application/json`. Endpoints marked **Session required** read the signed Flask session cookie and return `401` if there is no active session user. State-changing routes marked **CSRF required** also require the session's token in `X-CSRF-Token`.
+All examples use the Flask app origin. JSON requests should send `Content-Type: application/json`. Endpoints marked **Session required** read the signed Flask session cookie and return `401` (for JSON/API requests) if there is no active session user. State-changing routes marked **CSRF required** require the session's token in the `X-CSRF-Token` header.
 
-## Session and CSRF
+---
+
+## Authentication, Session, and CSRF
 
 ### `GET /api/csrf`
-
-Creates a CSRF token in the current session if one does not already exist.
-
-**Response `200`**
-
-```json
-{"csrf_token":"<token>"}
-```
-
-Send that token in `X-CSRF-Token` on state-changing API calls, and keep the same session cookie. Login and registration routes are not currently implemented in this backend snapshot; another part of the application must establish the session.
+Creates or returns the active session's CSRF token.
+- **Response `200`:** `{"csrf_token": "<token>"}`
 
 ### `GET /api/auth/me` — Session optional
+Returns the currently authenticated active user.
+- **Response `200`:** `{"user": {"id": 12, "name": "A Client", "email": "client@example.com", "role": "client", "status": "active"}}`
+- **Response `401`:** `{"user": null}`
 
-Returns the active session user.
+### `POST /api/auth/login` — CSRF required
+Authenticates a user with email and password and sets the session cookie.
+- **Request:** `{"email": "user@example.com", "password": "..."}`
+- **Response `200`:** `{"user": {...}, "redirect": "/client" | "/therapist" | "/admin"}`
+- **Errors:** `400` (missing fields), `401` (invalid credentials), `403` (pending/suspended/inactive account)
 
-**Response `200`**
+### `POST /api/auth/register` — CSRF required (JSON or `multipart/form-data`)
+Registers a `client` or `therapist` account.
+- **Client fields:** `name` (ignored if `anonymous` is true/1/yes/on, which assigns `anonymous#<n>`), `email`, `password` (min 8 chars), `role: "client"`.
+- **Therapist fields:** `name`, `email`, `password`, `role: "therapist"`, optional `specialization`, `license_number`, `experience_years`, and `credential_document` file (`png`, `jpg`, `jpeg`, `webp`, `pdf`, max 10 MB). Creates a `pending` `User` + `TherapistVerification` record for admin review.
+- **Response `201`:** Client returns `{"user": {...}, "redirect": "/client"}`; Therapist returns `{"user": {...}, "pending_verification": true, "message": "..."}`.
+- **Errors:** `400` (validation error), `409` (email already registered).
 
-```json
-{"user":{"id":12,"name":"A Client","email":"client@example.com","role":"client"}}
-```
+### `POST /api/auth/logout` — CSRF required
+Clears the current session.
+- **Response `200`:** `{"ok": true, "redirect": "/login"}`
 
-**Response `401`** when there is no current user: `{"user":null}`.
+---
 
-## Therapist directory
+## Therapist Directory & Availability
 
-### `GET /api/therapists`
+### `GET /api/therapists` — Public
+Returns listed, active therapists sorted by online presence and name.
+- **Response `200`:** `{"therapists": [{"id", "name", "email", "title", "bio", "specialties", "languages", "location", "session_fee", "is_online", "status_label", "allowed_session_types", "has_office"}]}`
 
-Returns therapist profiles that are listed and belong to active users with the `therapist` role. No session is required.
+### `GET /api/therapists/me/availability` — Therapist session required
+Returns the authenticated therapist's recurring weekly schedule (`Asia/Manila`, `weekday` `0` = Monday through `6` = Sunday).
+- **Response `200`:** `{"windows": [{"weekday": 0, "start_time": "09:00", "end_time": "12:00"}]}`
 
-**Response `200`**
+### `PUT /api/therapists/me/availability` — Therapist session and CSRF required
+Replaces the authenticated therapist's weekly schedule.
+- **Request:** `{"windows": [{"weekday": 0, "start_time": "09:00", "end_time": "12:00"}]}` (max 50 entries; `HH:MM` 24-hour `Asia/Manila` local time; `start_time < end_time`; no overlapping/duplicate intervals on the same weekday). An empty array disables all days.
+- **Conflict protection:** Checks all future `Pending` and `Confirmed` appointments for the therapist. If any appointment falls outside the submitted windows or on a disabled day, rejects with `409` without modifying availability or appointments:
+  ```json
+  {
+    "error": "Cannot save availability because it conflicts with existing appointments. Please resolve them in Appointments first.",
+    "conflicts": [{"appointment_id": 14, "client": "anonymous#1", "date": "2026-12-07", "time": "10:00 AM", "status": "Confirmed"}]
+  }
+  ```
+- **Response `200`:** Same shape as `GET /api/therapists/me/availability`.
+- **Errors:** `400` (invalid format/overlap), `401`/`403` (unauthenticated/non-therapist/missing CSRF), `409` (appointment conflict).
 
-```json
-{"therapists":[{
-  "id":12,
-  "name":"Dr. Example",
-  "email":"therapist@example.com",
-  "title":"Therapist",
-  "bio":"",
-  "specialties":["Anxiety","CBT"],
-  "languages":"English",
-  "location":"Online",
-  "session_fee":null
-}]}
-```
+### `GET /api/therapists/me/unavailable-dates` — Therapist session required
+Returns the authenticated therapist's specifically blocked calendar dates (`Asia/Manila`, `YYYY-MM-DD`).
+- **Response `200`:** `{"dates": ["2026-12-10", "2026-12-24"]}`
 
-The `therapists` array is empty when no profiles meet those conditions.
+### `PUT /api/therapists/me/unavailable-dates` — Therapist session and CSRF required
+Replaces the authenticated therapist's specifically blocked calendar dates.
+- **Request:** `{"dates": ["2026-12-10", "2026-12-24"]}` (max 365 entries; `YYYY-MM-DD`).
+- **Conflict protection:** Checks all future `Pending` and `Confirmed` appointments for the therapist. If any appointment falls on a blocked date, rejects with `409` and `conflicts` without modifying dates or appointments.
+- **Response `200`:** `{"dates": ["2026-12-10", "2026-12-24"]}`
+- **Errors:** `400` (invalid date format), `401`/`403` (unauthenticated/non-therapist/missing CSRF), `409` (appointment conflict).
 
-## Bookings
+### `GET /api/therapists/{therapist_id}/availability?date=YYYY-MM-DD&duration_minutes=50` — Public
+Returns ISO 8601 `Asia/Manila` start times every 15 minutes (`slots`), plus published `windows` and `occupied` intervals (clipped to the requested date in `Asia/Manila` from `Pending` and `Confirmed` appointments) so clients can select 15-minute `From` and `To` ranges without overlapping existing bookings.
+- **Response `200`:** `{"date": "2026-12-07", "timezone": "Asia/Manila", "availability_configured": true, "is_blocked_date": false, "duration_minutes": 50, "windows": [{"start_time": "09:00", "end_time": "17:00"}], "occupied": [{"start_time": "09:00", "end_time": "10:00"}], "slots": ["2026-12-07T10:00:00+08:00"]}`
+- **Errors:** `400` (invalid date/duration), `404` (therapist unavailable).
 
-Bookings now use the existing `appointments` table as the single source of truth. Relational user IDs and an ISO 8601 `scheduled_at` value live alongside the legacy display columns so the current therapist dashboards can continue to render the same records. Existing `booking_appointments` rows are copied once into `appointments`; the old table is retained as an archive. Status values are `pending`, `confirmed`, `cancelled`, or `completed` in the JSON API (stored title-cased for compatibility with current pages).
+### `GET /api/therapists/{therapist_id}/availability/calendar?month=YYYY-MM` — Public (or owning therapist)
+Returns configured `available_weekdays` (`0..6`) and `blocked_dates` (`YYYY-MM-DD`) in that month so calendars can gray out unavailable dates.
+- **Response `200`:** `{"timezone": "Asia/Manila", "availability_configured": true, "available_weekdays": [0, 1, 2, 3, 4], "blocked_dates": ["2026-12-10"]}`
 
-### `GET /api/bookings` — Session required
+---
 
-Returns bookings for the current user. A client sees bookings where they are the client; other active roles are queried as the therapist side.
+## Bookings & Appointments
 
-**Response `200`**
+Canonical rows live in `appointments`. Status values are `pending`, `confirmed`, `declined`, `cancelled`, and `completed` in JSON responses (stored title-cased).
 
-```json
-{"bookings":[{
-  "id":31,
-  "client_id":8,
-  "therapist_id":12,
-  "scheduled_at":"2026-12-01T09:30:00",
-  "duration_minutes":50,
-  "status":"pending",
-  "session_type":"online",
-  "notes":""
-}]}
-```
+### `GET /api/bookings` — Client or therapist session required
+Returns bookings belonging to the authenticated client or therapist.
+- **Response `200`:** `{"bookings": [{"id", "client_id", "therapist_id", "scheduled_at", "duration_minutes", "status", "session_type", "meeting_link", "video_url", "notes"}]}`
+
+### `GET /api/bookings/availability?therapist_id={id}&date=YYYY-MM-DD` — Client session required
+Returns `booked_times` (formatted time strings) for non-cancelled, non-declined appointments on that date.
 
 ### `POST /api/bookings` — Client session and CSRF required
-
-Creates a pending booking. The therapist must be an active therapist with a listed profile.
-
-**Request**
-
-```json
-{
-  "therapist_id":12,
-  "scheduled_at":"2026-12-01T09:30:00",
-  "duration_minutes":50,
-  "session_type":"online",
-  "notes":"Optional note"
-}
-```
-
-`therapist_id` and `scheduled_at` are required. `scheduled_at` must be ISO 8601. `duration_minutes` defaults to `50` and must be from `15` through `240`. `session_type` defaults to `online` and is truncated to 20 characters; `notes` defaults to an empty string and is truncated to 2,000 characters.
-
-**Response `201`**: `{"booking":{...booking fields...}}`.
+Creates a `Pending` appointment and creates or upgrades the therapist-client `Conversation` to `"session"`.
+- **Request:** `{"therapist_id": 12, "scheduled_at": "2026-12-07T09:30:00+08:00", "duration_minutes": 60, "session_type": "Video Call", "notes": "..."}`
+- **Validation:** `scheduled_at` must be future (naive timestamps treated as `Asia/Manila`), `duration_minutes` `15..240`, `session_type` normalized to `Chat`, `Video Call`, or `In-Person` (`In-Person` requires an office location), must fit within the therapist's `TherapistAvailability` window, must not fall on a `TherapistUnavailableDate`, and must not overlap any `Pending` or `Confirmed` appointment for either participant. Uses SQLite `BEGIN IMMEDIATE` to serialize concurrent booking requests.
+- **Response `201`:** `{"booking": {...}}`
+- **Errors:** `400` (validation), `404` (therapist unavailable), `409` (`"This time is no longer available. Please select another time."` for no availability, blocked date, outside window, or overlapping appointment).
 
 ### `PATCH /api/bookings/{booking_id}/status` — Client or therapist session and CSRF required
-
-Only the booking participant may change status. A client may cancel a pending or confirmed booking. A therapist may confirm/cancel a pending booking, or complete/cancel a confirmed booking.
-
-**Request**
-
-```json
-{"status":"confirmed"}
-```
-
-Use `cancelled` to cancel. Therapists may also use `completed` after confirmation. A successful response is `200`: `{"booking":{...booking fields...}}`.
+Validates participant ownership and state transitions server-side:
+- **Therapist:** `Pending -> Confirmed | Declined`, `Confirmed -> Completed | Cancelled`
+- **Client:** `Pending | Confirmed -> Cancelled`
+- On `Confirmed` for a `Video Call` session, generates a Jitsi `meeting_link`.
+- **Availability check:** When a therapist confirms a future `Pending` appointment, verifies the appointment still fits a published `TherapistAvailability` window; returns `409` if outside availability.
+- **Request:** `{"status": "confirmed"}`
+- **Response `200`:** `{"booking": {...}}`
+- **Errors:** `400` (invalid transition), `403` (unauthorized), `404` (not found), `409` (outside therapist availability).
 
 ### `PATCH /api/appointments/{booking_id}` — Compatibility route
+Uses the same authorization, CSRF, and transition rules as `PATCH /api/bookings/{booking_id}/status`. Returns `{"id", "status", "meeting_link"}`.
 
-Older booking pages still call this path and may send title-cased status strings (for example, `{"status":"Confirmed"}`). It uses the same participant and transition rules as the canonical booking status route and requires CSRF. New frontend work should use `/api/bookings/{booking_id}/status`.
+---
 
-## Conversations and messages
+## Conversations, Messages, and Video Sessions
 
-### `GET /api/conversations` — Session required
+### `GET /api/conversations` — Client or therapist session required
+Lists conversations for the current user (`demo_unlock=1` query param or `X-Demo-Unlock: 1` header previews locked confirmed session chats).
+- **Session gating:** `session` conversations are only included in `conversations` when the linked appointment is `Confirmed` and within its active window (10 minutes before start through end time), or when `demo_unlock` is enabled. Otherwise, active `Pending`/`Confirmed` sessions appear in `locked_sessions`.
+- **Response `200`:** `{"conversations": [...], "locked_sessions": [...]}`
 
-Lists conversations involving the current user, newest conversation first. Each entry contains the other participant and the latest message, or `null` if the conversation is empty.
+### `GET /api/conversations/candidates?q=` — Client or therapist session required
+Returns up to 12 searchable chat candidates (`{"candidates": [...]}`).
 
-**Response `200`**
-
-```json
-{"conversations":[{
-  "id":4,
-  "participant":{"id":12,"name":"Dr. Example"},
-  "last_message":{
-    "id":19,
-    "conversation_id":4,
-    "sender_id":8,
-    "body":"Hello",
-    "created_at":"2026-11-24T10:00:00"
-  }
-}]}
-```
-
-### `POST /api/conversations` — Session and CSRF required
-
-Creates or returns a conversation between a client and an active therapist. Clients send `therapist_id`; therapists send `client_id`. The therapist must have a listed profile.
-
-**Request (client)**
-
-```json
-{"therapist_id":12}
-```
-
-**Request (therapist)**
-
-```json
-{"client_id":8}
-```
-
-**Response `201`**: `{"id":4,"client_id":8,"therapist_id":12}`. Existing conversations are returned with the same response shape.
+### `POST /api/conversations` — Client or therapist session and CSRF required
+Creates or reuses an existing `Conversation` (`peer` or `session`). Accepts `peer_id`, `client_id`, or `therapist_id`. Prevents self-chat and therapist-to-therapist conversations.
+- **Response `201`:** `{"id", "client_id", "therapist_id", "category"}`
 
 ### `GET /api/conversations/{conversation_id}/messages` — Participant session required
-
-Fetches messages in ascending ID order. Optional query parameters: `limit` (default `50`, clamped to `1..100`) and `before` (message ID; returns messages with a smaller ID).
-
-**Response `200`**
-
-```json
-{"messages":[{
-  "id":19,
-  "conversation_id":4,
-  "sender_id":8,
-  "body":"Hello",
-  "created_at":"2026-11-24T10:00:00"
-}]}
-```
+Fetches messages (optional `limit` 1..100, `before` message ID). Returns `403` if a `session` conversation is outside its active confirmed window (unless `demo_unlock=1`), `404` if not found or not a participant.
 
 ### `POST /api/conversations/{conversation_id}/messages` — Participant session and CSRF required
+Sends a message (`{"body": "..."}`, 1–5,000 chars) subject to participant and session-window checks. Returns `201 {"message": {...}}`.
 
-**Request**: `{"body":"Message text"}`. The trimmed body must contain 1–5,000 characters.
+### `GET /sessions/{booking_id}/video` — Participant session required (HTML)
+Renders `video-session.html` with an embedded Jitsi Meet room when the appointment is `Confirmed`, `Video Call`, and within its 10-minute pre-start window (or `?demo=1`). Returns `403` for non-participants and `404` if missing.
 
-**Response `201`**: `{"message":{...message fields...}}`.
+---
 
-## Profiles and reports
+## Profiles, Daily Reflections, Reports, and Admin
 
-### `PUT /api/profile/{role}` — Matching active account and CSRF required
+- **`PUT /api/profile/{role}`** (`@csrf_required`, matching active role): Updates account profile JSON and account `email` (validated for format and uniqueness across `users`, returning `400` on invalid/empty email and `409` on duplicate email).
+  - **Admin restriction:** Modifying `department` is rejected with `403` and ignored.
+  - **Verified therapist restrictions:** Modifying approved qualifications (`education`, `certifications`, `license`) is rejected with `403`. Service modality (`session_format`) is validated against `{"Chat and Video", "Video only", "Chat only"}` (`400` otherwise).
+- **`POST /api/daily-reflection`** (`@csrf_required`, `@login_required`): Saves/updates today's reflection (`{"answer", "local_date"}`).
+- **`POST /api/reports`** (`@csrf_required`, multipart): Submits an anonymous or identified safety report with optional file attachments (`png`, `jpg`, `jpeg`, `webp`, `pdf`, max 25 MB request).
+- **Admin routes** (`@role_required("admin")`, `@csrf_required` on mutations):
+  - `PATCH /admin/users/{user_id}/status` (allowed statuses: `active`, `flagged`, `suspended`; `pending` is rejected with `400`)
+  - `PATCH /admin/reports/{report_id}/status`
+  - `GET /admin/reports/{report_id}/attachments/{attachment_id}`
+  - `POST /admin/therapist/verify/{verification_id}`
+  - `POST /admin/therapist/reject/{verification_id}`
+  - `GET /admin/therapist/document/{verification_id}/{filename}`
 
-`role` is `client`, `therapist`, or `admin`, and must match the active session user's role. Accepts a JSON object; only keys present in that role's profile defaults are stored. Email is read from the account and is not editable through this endpoint. Returns the complete account-specific profile object with status `200`.
+---
 
-### `POST /api/reports` — Multipart form and CSRF required
+## Error Responses
 
-Required form fields: `concern`, `description`, `reported_user_identifier`. Optional fields: `anonymous` (`true`, `1`, `yes`, or `on` means true), `reporter_identifier`, `reporter_role` (`client` or `therapist`), and repeated `files` attachments. If `anonymous` is false, `reporter_identifier` is required. Concern and identifiers are limited to 120 characters. Accepted extensions are PNG, JPG/JPEG, WEBP, and PDF; each file is limited to 10 MB, with a 25 MB total request limit.
-
-**Response `201`**: `{"id":5,"log_id":"RPT-000005","status":"pending"}`.
-
-### `PATCH /admin/reports/{report_id}/status` — Admin session and CSRF required
-
-Accepts `{"status":"pending"}` or `{"status":"resolved"}` and returns the report ID, status, and `resolved_at`.
-
-### `GET /admin/reports/{report_id}/attachments/{attachment_id}` — Admin session required
-
-Downloads a report attachment.
-
-### `POST /admin/therapist/verify/{verification_id}` — Admin session and CSRF required
-
-Approves a pending application, records the review time, activates the therapist account, and lists the therapist profile. Returns the verification ID and resulting statuses.
-
-### `POST /admin/therapist/reject/{verification_id}` — Admin session and CSRF required
-
-Requires `{"reason":"Reason for rejection"}`. Rejects a pending application, records the reason and review time, suspends the therapist account, and unlists their profile. Non-pending applications return `409`.
-
-## Error responses
-
-Most JSON endpoints use `{"error":"..."}` for application errors. Common status codes are `400` for invalid input/state, `401` for missing active session on protected endpoints, `403` for role/ownership denial or invalid CSRF token, `404` for a missing resource, and `409` for a verification that is no longer pending. Conversation message access intentionally returns `404` when the conversation does not exist or the user is not a participant.
-
-## Known frontend integration gaps
-
-- Existing booking status controls retain a compatibility `PATCH /api/appointments/{id}` endpoint. New booking requests use `POST /api/bookings` with the therapist user ID and ISO date-time; the schedule page and therapist directory now pass a real therapist ID into that flow.
-- Existing profile and booking controls fetch a CSRF token and send `X-CSRF-Token`. The admin report status control uses `PATCH` and the same CSRF mechanism.
-- The app currently exposes CSRF/session inspection, booking, chat, profile, and report routes, but does not implement login or registration. Session-dependent APIs need the group's authentication work to create the session user.
-- Therapist verification and the admin user list now read database records rather than demo rows. Therapist approval/rejection updates verification, user, and profile state.
-- Profile data is stored per account. Users can update only their own profile, and admin screens/actions require an active admin session.
-- Booking is connected from therapist search through the schedule form. The chat endpoints are available, but `/chats` is not yet an interactive chat UI.
-- The current therapist registration flow does not upload verification documents, so the review screen reports when a credential document is not attached.
+JSON endpoints return `{"error": "..."}`:
+- `400`: Invalid input, invalid time range, overlapping availability windows, or invalid status transition.
+- `401`: Missing active session on protected endpoints.
+- `403`: Role/ownership denial, invalid CSRF token, or session chat outside its active time window.
+- `404`: Missing resource (or non-participant conversation access).
+- `409`: Overlapping booking, booking outside therapist availability, availability update conflicting with existing appointments, duplicate email, or non-pending verification.

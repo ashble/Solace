@@ -54,6 +54,7 @@ DATABASE = os.path.join(CURRENT_DIR, "solace.db")
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL") or ("sqlite:///" + DATABASE.replace("\\", "/"))
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["REPORT_UPLOAD_FOLDER"] = os.path.join(CURRENT_DIR, "uploads", "reports")
+app.config["CREDENTIAL_UPLOAD_FOLDER"] = os.path.join(CURRENT_DIR, "uploads", "credentials")
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 db.init_app(app)
 
@@ -200,7 +201,7 @@ PROFILE_DEFAULTS = {
         "certifications": "Licensed professional",
         "availability": "Online and in person",
         "license": "",
-        "session_format": "Online and in person",
+        "session_format": "Chat and Video",
     },
     "admin": {
         "name": "Solace Administrator",
@@ -226,10 +227,19 @@ def saved_profile(role, user_id=None):
         return {**PROFILE_DEFAULTS[role], **data,
                 "name": user.name if user else PROFILE_DEFAULTS[role]["name"],
                 "email": user.email if user else PROFILE_DEFAULTS[role]["email"]}
-    with get_db() as db:
-        row = db.execute("SELECT data FROM profiles WHERE role = ?", (role,)).fetchone()
+    with get_db() as conn:
+        row = conn.execute("SELECT data FROM profiles WHERE role = ?", (role,)).fetchone()
     saved_data = json.loads(row["data"]) if row else {}
     return {**PROFILE_DEFAULTS[role], **saved_data}
+
+
+def _is_verified_therapist(user_record):
+    if not user_record or user_record.role != "therapist":
+        return False
+    if user_record.status == "active":
+        return True
+    from models import TherapistVerification
+    return TherapistVerification.query.filter_by(user_id=user_record.id, status="approved").first() is not None
 
 
 @app.route("/profile")
@@ -257,6 +267,7 @@ def profile_page():
         active_page="profile",
         active_tab="profile",
         profile=profile,
+        is_verified_therapist=_is_verified_therapist(user_record),
         user=user,
     )
 
@@ -275,8 +286,8 @@ def settings_page():
         "display_name": profile["name"],
         "role": "Administrator" if role == "admin" else role.capitalize(),
     }
-    return render_template(
-        "index.html",
+    return render_first_template(
+        ["settings.html", "index.html"],
         role=role,
         active_tab="settings",
         active_page="settings",
@@ -285,9 +296,13 @@ def settings_page():
     )
 
 
+ALLOWED_THERAPIST_MODALITIES = {"Chat and Video", "Video only", "Chat only"}
+
+
 @app.route("/api/profile/<role>", methods=["PUT"])
 @csrf_required
 def update_profile(role):
+    import re
     if role not in PROFILE_DEFAULTS:
         return jsonify(error="Unknown profile role."), 404
     user_record = current_user()
@@ -297,7 +312,54 @@ def update_profile(role):
         return jsonify(error="You can only update your own profile."), 403
     payload = request.get_json(silent=True) or {}
     profile = saved_profile(role, user_record.id)
-    profile.update({k: v for k, v in payload.items() if k in PROFILE_DEFAULTS[role] and k not in {"email"}})
+
+    # Task 4: Admin department is read-only in ordinary profile editing.
+    if role == "admin" and "department" in payload:
+        submitted_dept = str(payload.get("department") or "").strip()
+        current_dept = str(profile.get("department") or "").strip()
+        if submitted_dept != current_dept:
+            return jsonify(error="Department cannot be modified from profile settings."), 403
+
+    # Task 6A: Verified therapists cannot modify approved qualifications.
+    if role == "therapist" and _is_verified_therapist(user_record):
+        for qual_field in ("education", "certifications", "license"):
+            if qual_field in payload:
+                submitted_val = str(payload.get(qual_field) or "").strip()
+                current_val = str(profile.get(qual_field) or "").strip()
+                if submitted_val != current_val:
+                    return jsonify(error="Approved qualifications cannot be modified after verification."), 403
+
+    # Task 6B: Validate service modality against allowed options.
+    if role == "therapist" and "session_format" in payload:
+        modality = str(payload.get("session_format") or "").strip()
+        if modality not in ALLOWED_THERAPIST_MODALITIES:
+            return jsonify(error="Service modality must be Chat and Video, Video only, or Chat only."), 400
+
+    # Task 3: Validate and update account email for all roles.
+    if "email" in payload:
+        new_email = str(payload.get("email") or "").strip().lower()
+        if not new_email or len(new_email) > 120 or not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", new_email):
+            return jsonify(error="Enter a valid email address."), 400
+        existing_email_user = User.query.filter(
+            db.func.lower(User.email) == new_email,
+            User.id != user_record.id,
+        ).first()
+        if existing_email_user:
+            return jsonify(error="An account with this email already exists."), 409
+        user_record.email = new_email
+        profile["email"] = new_email
+
+    excluded_keys = {"email"}
+    if role == "admin":
+        excluded_keys.add("department")
+    if role == "therapist" and _is_verified_therapist(user_record):
+        excluded_keys.update({"education", "certifications", "license"})
+
+    profile.update({k: v for k, v in payload.items() if k in PROFILE_DEFAULTS[role] and k not in excluded_keys})
+    updated_name = str(payload.get("name", "")).strip()
+    if updated_name:
+        user_record.name = updated_name[:120]
+        profile["name"] = user_record.name
     from models import UserProfile
     account_profile = UserProfile.query.filter_by(user_id=user_record.id).first()
     if account_profile:
@@ -325,6 +387,7 @@ from routes.report_routes import report_bp
 from routes.auth_routes import auth_bp
 from routes.booking_routes import booking_bp, legacy_booking_bp
 from routes.chat_routes import chat_bp
+from routes.availability_routes import availability_bp
 from models import Appointment, Report, ReportAttachment, User, TherapistVerification
 
 app.register_blueprint(starter_bp)
@@ -336,6 +399,7 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(booking_bp)
 app.register_blueprint(legacy_booking_bp)
 app.register_blueprint(chat_bp)
+app.register_blueprint(availability_bp)
 
 
 def migrate_booking_rows():
@@ -399,8 +463,35 @@ def migrate_booking_rows():
     db.session.commit()
 
 
+def ensure_user_presence_column():
+    from sqlalchemy import inspect, text
+    inspector = inspect(db.engine)
+    user_cols = {col["name"] for col in inspector.get_columns("users")}
+    if "last_seen_at" not in user_cols:
+        db.session.execute(text("ALTER TABLE users ADD COLUMN last_seen_at DATETIME"))
+    conv_cols = {col["name"] for col in inspector.get_columns("conversations")}
+    if "conversation_type" not in conv_cols:
+        db.session.execute(text("ALTER TABLE conversations ADD COLUMN conversation_type VARCHAR(20) NOT NULL DEFAULT 'peer'"))
+    if "appointment_id" not in conv_cols:
+        db.session.execute(text("ALTER TABLE conversations ADD COLUMN appointment_id INTEGER REFERENCES appointments(id)"))
+    db.session.commit()
+
+
+@app.before_request
+def track_user_presence():
+    if request.path.startswith("/static/") or request.path in {"/styles.css", "/solace-logo-pnjee.png", "/sean-pages.js"}:
+        return
+    user = current_user()
+    if user and user.status == "active":
+        now = datetime.utcnow()
+        if not user.last_seen_at or (now - user.last_seen_at).total_seconds() >= 30:
+            user.last_seen_at = now
+            db.session.commit()
+
+
 with app.app_context():
     db.create_all()
+    ensure_user_presence_column()
     migrate_booking_rows()
 
 # ==========================================

@@ -1,209 +1,212 @@
-{% extends "admin_base.html" %}
-{% set active_page = "users" %}
-{% set page_heading = "User Management" %}
-{% block page_icon %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>{% endblock %}
+{% extends "sidebar.html" %}
+{% block title %}User Management{% endblock %}
+
 {% block content %}
-<!-- Stat Boxes -->
-      <section class="stat-boxes-row">
-        <article class="stat-box box-users">
-          <span class="stat-label-oxanium">Total Users</span>
-          <strong class="stat-num-istok" id="totalUsersCount">0</strong>
-        </article>
-        <article class="stat-box box-therapists">
-          <span class="stat-label-oxanium">Total Therapists</span>
-          <strong class="stat-num-istok" id="totalTherapistsCount">0</strong>
-        </article>
-        <article class="stat-box box-admins">
-          <span class="stat-label-oxanium">Total Administrators</span>
-          <strong class="stat-num-istok" id="totalAdminsCount">0</strong>
-        </article>
-      </section>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-pages.css') }}">
 
-      <!-- Toolbar -->
-      <section class="toolbar-card">
-        <div class="search-input-wrap">
-          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" class="search-input" id="userSearch" placeholder="Search user by name or email">
-        </div>
-        <select class="filter-select" id="roleFilter">
-          <option value="all">All Roles</option>
-          <option value="Client">Client</option>
-          <option value="Therapist">Therapist</option>
-          <option value="Administrator">Administrator</option>
-        </select>
-        <select class="filter-select" id="statusFilter">
-          <option value="all">All Statuses</option>
-          <option value="Active">Active</option>
-          <option value="Pending">Pending</option>
-          <option value="Flagged">Flagged</option>
-        </select>
-      </section>
+<h1>User Management</h1>
+<p class="sub">View and manage client, therapist, and administrator accounts</p>
 
-      <!-- Table -->
-      <section class="table-container">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Role</th>
-              <th>Status</th>
-              <th>Verification Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="userTableBody">
-            <tr data-role="Client" data-status="Active" data-email="binibirocha@email.com" data-joined="March 12, 2025" data-verif="Verified">
-              <td>Binibirocha</td><td>Client</td>
-              <td><span class="badge status-active">Active</span></td>
-              <td><span class="badge badge-resolved">Verified</span></td>
-              <td><button class="action-manage-btn" onclick="openManageModal(this)">Manage</button></td>
-            </tr>
-            <tr data-role="Therapist" data-status="Pending" data-email="zayne.li@email.com" data-joined="October 1, 2026" data-verif="Pending">
-              <td>Dr. Zayne Li</td><td>Therapist</td>
-              <td><span class="badge badge-pending">Pending</span></td>
-              <td><span class="badge badge-pending">Pending</span></td>
-              <td><button class="action-manage-btn" onclick="openManageModal(this)">Manage</button></td>
-            </tr>
-            <tr data-role="Therapist" data-status="Active" data-email="doof@email.com" data-joined="January 5, 2024" data-verif="Verified">
-              <td>Dr. Heinz Doofenshmirtz</td><td>Therapist</td>
-              <td><span class="badge status-active">Active</span></td>
-              <td><span class="badge badge-resolved">Verified</span></td>
-              <td><button class="action-manage-btn" onclick="openManageModal(this)">Manage</button></td>
-            </tr>
-            <tr data-role="Client" data-status="Flagged" data-email="anon6767@email.com" data-joined="September 10, 2026" data-verif="Pending">
-              <td>Anonymous User #6767</td><td>Client</td>
-              <td><span class="badge badge-urgent">Flagged</span></td>
-              <td><span class="badge badge-pending">Pending</span></td>
-              <td><button class="action-manage-btn" onclick="openManageModal(this)">Manage</button></td>
-            </tr>
-            <tr data-role="Therapist" data-status="Active" data-email="shaun.murphy@email.com" data-joined="February 20, 2024" data-verif="Verified">
-              <td>Dr. Shaun Murphy</td><td>Therapist</td>
-              <td><span class="badge status-active">Active</span></td>
-              <td><span class="badge badge-resolved">Verified</span></td>
-              <td><button class="action-manage-btn" onclick="openManageModal(this)">Manage</button></td>
-            </tr>
-            <tr data-role="Administrator" data-status="Active" data-email="rizzler@email.com" data-joined="June 1, 2023" data-verif="Verified">
-              <td>Dr. Rizzler6767</td><td>Administrator</td>
-              <td><span class="badge status-active">Active</span></td>
-              <td><span class="badge badge-resolved">Verified</span></td>
-              <td><button class="action-manage-btn" onclick="openManageModal(this)">Manage</button></td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="table-footer"><span id="footerCount">Showing 0 of 0 users</span></div>
-      </section>
+<section class="admin-stats-grid">
+  <article class="admin-stat-card lav">
+    <span>Total Users</span>
+    <strong id="totalUsersCount">0</strong>
+  </article>
+  <article class="admin-stat-card blue">
+    <span>Total Therapists</span>
+    <strong id="totalTherapistsCount">0</strong>
+  </article>
+  <article class="admin-stat-card sage">
+    <span>Total Administrators</span>
+    <strong id="totalAdminsCount">0</strong>
+  </article>
+</section>
+
+<section class="admin-card">
+  <div class="toolbar-card">
+    <div class="search-input-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" class="search-input" id="userSearch" placeholder="Search user by name or email">
+    </div>
+    <select class="filter-select" id="roleFilter">
+      <option value="all">All Roles</option>
+      <option value="Client">Client</option>
+      <option value="Therapist">Therapist</option>
+      <option value="Administrator">Administrator</option>
+    </select>
+    <select class="filter-select" id="statusFilter">
+      <option value="all">All Statuses</option>
+      <option value="Active">Active</option>
+      <option value="Flagged">Flagged</option>
+      <option value="Suspended">Suspended</option>
+    </select>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Email</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th>Verification</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="userTableBody">
+        {% for u in users %}
+        {% set s_cls = 'status-active' if u.status == 'Active' else 'badge-urgent' %}
+        {% set v_cls = 'badge-resolved' if u.verif == 'Verified' else ('badge-pending' if u.verif == 'Pending' else 'badge-urgent') %}
+        <tr data-user-id="{{ u.id }}" data-role="{{ u.role }}" data-status="{{ u.status }}" data-email="{{ u.email }}" data-joined="{{ u.joined }}" data-verif="{{ u.verif }}">
+          <td>{{ u.name }}</td>
+          <td>{{ u.email }}</td>
+          <td>{{ u.role }}</td>
+          <td><span class="badge {{ s_cls }}">{{ u.status }}</span></td>
+          <td><span class="badge {{ v_cls }}">{{ u.verif }}</span></td>
+          <td><button class="action-manage-btn" type="button" onclick="openManageModal(this)">Manage</button></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">No users found in the database.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer"><span id="footerCount">Showing 0 of 0 users</span></div>
+</section>
 {% endblock %}
-{% block scripts %}
-<!-- FLOATING MODAL — Manage User -->
-  <div class="fw-overlay" id="manageModal" onclick="closeFwIfOverlay(event,'manageModal')">
-    <div class="fw-card">
-      <button class="fw-close" onclick="closeModal('manageModal')">&#x2715;</button>
-      <div class="fw-header">
-        <div class="fw-icon-badge">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-        </div>
-        <div>
-          <h2 class="fw-title" id="mName">Manage User</h2>
-          <p class="fw-subtitle" id="mRole">—</p>
-        </div>
+
+{% block js %}
+<div class="fw-overlay" id="manageModal" onclick="closeFwIfOverlay(event,'manageModal')">
+  <div class="fw-card">
+    <button class="fw-close" type="button" onclick="closeModal('manageModal')">&#x2715;</button>
+    <div class="fw-header">
+      <div class="fw-icon-badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
       </div>
-      <div class="fw-info-grid">
-        <div class="fw-info-item"><span class="fw-info-label">Email</span><span class="fw-info-value" id="mEmail">—</span></div>
-        <div class="fw-info-item"><span class="fw-info-label">Date Joined</span><span class="fw-info-value" id="mJoined">—</span></div>
-        <div class="fw-info-item"><span class="fw-info-label">Account Status</span><span class="fw-info-value" id="mAccStatus">—</span></div>
-        <div class="fw-info-item"><span class="fw-info-label">Verification</span><span class="fw-info-value" id="mVerif">—</span></div>
-      </div>
-      <hr class="fw-divider">
-      <div style="margin-bottom:14px;">
-        <div class="fw-notes-label" style="margin-bottom:10px;">Update Account Status</div>
-        <div class="fw-status-row">
-          <label for="mAccSelect">Status:</label>
-          <select class="fw-status-select" id="mAccSelect">
-            <option value="Active">Active</option>
-            <option value="Pending">Pending</option>
-            <option value="Flagged">Flagged</option>
-          </select>
-        </div>
-      </div>
-      <div style="margin-bottom:22px;">
-        <div class="fw-notes-label" style="margin-bottom:10px;">Update Verification Status</div>
-        <div class="fw-verif-row">
-          <button class="fw-verif-btn in-review" id="btnInReview" onclick="selectVerif('Pending')">Pending</button>
-          <button class="fw-verif-btn verified"   id="btnVerified" onclick="selectVerif('Verified')">Verified</button>
-        </div>
-      </div>
-      <div class="fw-actions">
-        <button class="fw-btn-danger"  onclick="closeModal('manageModal')">Suspend User</button>
-        <button class="fw-btn-cancel"  onclick="closeModal('manageModal')">Cancel</button>
-        <button class="fw-btn-primary" onclick="saveManage()">Save Changes</button>
+      <div>
+        <h2 class="fw-title" id="mName">Manage User</h2>
+        <p class="fw-subtitle" id="mRole">—</p>
       </div>
     </div>
+    <div class="fw-info-grid">
+      <div class="fw-info-item"><span class="fw-info-label">Email</span><span class="fw-info-value" id="mEmail">—</span></div>
+      <div class="fw-info-item"><span class="fw-info-label">Date Joined</span><span class="fw-info-value" id="mJoined">—</span></div>
+      <div class="fw-info-item"><span class="fw-info-label">Account Status</span><span class="fw-info-value" id="mAccStatus">—</span></div>
+      <div class="fw-info-item"><span class="fw-info-label">Verification</span><span class="fw-info-value" id="mVerif">—</span></div>
+    </div>
+    <hr class="fw-divider">
+    <div style="margin-bottom:14px;">
+      <div class="fw-notes-label">Update Account Status</div>
+      <div class="fw-status-row">
+        <label for="mAccSelect">Status:</label>
+        <select class="fw-status-select" id="mAccSelect">
+          <option value="Active">Active</option>
+          <option value="Flagged">Flagged</option>
+          <option value="Suspended">Suspended</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-bottom:18px;">
+      <div class="fw-notes-label">Verification Label</div>
+      <div class="fw-verif-row">
+        <button class="fw-verif-btn" type="button" id="btnInReview" onclick="selectVerif('Pending')">Pending</button>
+        <button class="fw-verif-btn" type="button" id="btnVerified" onclick="selectVerif('Verified')">Verified</button>
+      </div>
+    </div>
+    <div class="fw-actions">
+      <button class="fw-btn-danger" type="button" onclick="saveStatus('Suspended')">Suspend User</button>
+      <button class="fw-btn-cancel" type="button" onclick="closeModal('manageModal')">Cancel</button>
+      <button class="fw-btn-primary" type="button" onclick="saveManage()">Save Changes</button>
+    </div>
   </div>
-<script>const searchInput  = document.getElementById('userSearch');
-    const roleFilter   = document.getElementById('roleFilter');
-    const statusFilter = document.getElementById('statusFilter');
-    const rows = Array.from(document.querySelectorAll('#userTableBody tr'));
+</div>
 
-    function updateUserStats() {
-      document.getElementById('totalUsersCount').textContent = rows.length;
-      document.getElementById('totalTherapistsCount').textContent = rows.filter(row => row.dataset.role === 'Therapist').length;
-      document.getElementById('totalAdminsCount').textContent = rows.filter(row => row.dataset.role === 'Administrator').length;
-    }
+<script>
+const searchInput  = document.getElementById('userSearch');
+const roleFilter   = document.getElementById('roleFilter');
+const statusFilter = document.getElementById('statusFilter');
+const rows = Array.from(document.querySelectorAll('#userTableBody tr[data-user-id]'));
 
-    function filterTable() {
-      const q = searchInput.value.trim().toLowerCase();
-      const r = roleFilter.value, s = statusFilter.value;
-      let n = 0;
-      rows.forEach(row => {
-        const ok = (!q || row.textContent.toLowerCase().includes(q))
-                && (r === 'all' || row.dataset.role   === r)
-                && (s === 'all' || row.dataset.status === s);
-        row.style.display = ok ? '' : 'none';
-        if (ok) n++;
-      });
-      document.getElementById('footerCount').textContent = `Showing ${n} of ${rows.length} users`;
-    }
-    updateUserStats();
-    searchInput.addEventListener('input',   filterTable);
-    roleFilter.addEventListener('change',   filterTable);
-    statusFilter.addEventListener('change', filterTable);
+function updateUserStats() {
+  document.getElementById('totalUsersCount').textContent = rows.length;
+  document.getElementById('totalTherapistsCount').textContent = rows.filter(row => row.dataset.role === 'Therapist').length;
+  document.getElementById('totalAdminsCount').textContent = rows.filter(row => row.dataset.role === 'Administrator').length;
+}
+
+function filterTable() {
+  const q = searchInput.value.trim().toLowerCase();
+  const r = roleFilter.value, s = statusFilter.value;
+  let n = 0;
+  rows.forEach(row => {
+    const email = (row.dataset.email || '').toLowerCase();
+    const ok = (!q || row.textContent.toLowerCase().includes(q) || email.includes(q))
+            && (r === 'all' || row.dataset.role   === r)
+            && (s === 'all' || row.dataset.status === s);
+    row.style.display = ok ? '' : 'none';
+    if (ok) n++;
+  });
+  document.getElementById('footerCount').textContent = `Showing ${n} of ${rows.length} users`;
+}
+updateUserStats();
+searchInput?.addEventListener('input',   filterTable);
+roleFilter?.addEventListener('change',   filterTable);
+statusFilter?.addEventListener('change', filterTable);
+filterTable();
+
+let activeRow = null, selVerif = 'Verified';
+
+function openManageModal(btn) {
+  activeRow = btn.closest('tr');
+  const d = activeRow.dataset;
+  document.getElementById('mName').textContent     = activeRow.cells[0].textContent;
+  document.getElementById('mRole').textContent     = d.role + ' Account';
+  document.getElementById('mEmail').textContent    = d.email   || '—';
+  document.getElementById('mJoined').textContent   = d.joined  || '—';
+  document.getElementById('mAccStatus').textContent= d.status;
+  document.getElementById('mVerif').textContent    = d.verif   || '—';
+  document.getElementById('mAccSelect').value      = d.status;
+  selectVerif(d.verif || 'Verified');
+  document.getElementById('manageModal').classList.add('fw-open');
+}
+
+function selectVerif(val) {
+  selVerif = val;
+  document.getElementById('btnInReview').classList.toggle('selected', val === 'Pending');
+  document.getElementById('btnVerified').classList.toggle('selected', val === 'Verified');
+}
+
+async function saveStatus(ns) {
+  if (!activeRow) return;
+  const userId = activeRow.dataset.userId;
+  try {
+    const headers = await window.solaceCsrfHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch(`/admin/users/${encodeURIComponent(userId)}/status`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify({ status: ns.toLowerCase() })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not update user status.');
+    activeRow.dataset.status = data.status;
+    activeRow.dataset.verif = selVerif;
+    const sCls = data.status === 'Active' ? 'status-active' : 'badge-urgent';
+    activeRow.cells[3].innerHTML = `<span class="badge ${sCls}">${data.status}</span>`;
+    const vCls = selVerif === 'Verified' ? 'badge-resolved' : 'badge-pending';
+    activeRow.cells[4].innerHTML = `<span class="badge ${vCls}">${selVerif}</span>`;
+    closeModal('manageModal');
     filterTable();
+  } catch (err) {
+    alert(err.message || 'Could not update user.');
+  }
+}
 
-    let activeRow = null, selVerif = 'Verified';
+function saveManage() {
+  saveStatus(document.getElementById('mAccSelect').value);
+}
 
-    function openManageModal(btn) {
-      activeRow = btn.closest('tr');
-      const d = activeRow.dataset;
-      document.getElementById('mName').textContent     = activeRow.cells[0].textContent;
-      document.getElementById('mRole').textContent     = d.role + ' Account';
-      document.getElementById('mEmail').textContent    = d.email   || '—';
-      document.getElementById('mJoined').textContent   = d.joined  || '—';
-      document.getElementById('mAccStatus').textContent= d.status;
-      document.getElementById('mVerif').textContent    = d.verif   || '—';
-      document.getElementById('mAccSelect').value      = d.status;
-      selectVerif(d.verif || 'Verified');
-      document.getElementById('manageModal').classList.add('fw-open');
-    }
-
-    function selectVerif(val) {
-      selVerif = val;
-      document.getElementById('btnInReview').classList.toggle('selected', val === 'Pending');
-      document.getElementById('btnVerified').classList.toggle('selected', val === 'Verified');
-    }
-
-    function saveManage() {
-      if (!activeRow) return;
-      const ns = document.getElementById('mAccSelect').value;
-      activeRow.dataset.status = ns;
-      activeRow.dataset.verif  = selVerif;
-      const sCls = ns === 'Active' ? 'status-active' : ns === 'Pending' ? 'badge-pending' : 'badge-urgent';
-      activeRow.cells[2].innerHTML = `<span class="badge ${sCls}">${ns}</span>`;
-      const vCls = selVerif === 'Verified' ? 'badge-resolved' : 'badge-pending';
-      activeRow.cells[3].innerHTML = `<span class="badge ${vCls}">${selVerif}</span>`;
-      closeModal('manageModal');
-      filterTable();
-    }
-
-    function closeModal(id) { document.getElementById(id).classList.remove('fw-open'); }
-    function closeFwIfOverlay(e, id) { if (e.target === document.getElementById(id)) closeModal(id); }</script>
+function closeModal(id) { document.getElementById(id).classList.remove('fw-open'); }
+function closeFwIfOverlay(e, id) { if (e.target === document.getElementById(id)) closeModal(id); }
+</script>
 {% endblock %}
