@@ -1,0 +1,64 @@
+{% extends "sidebar.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-pages.css') }}">
+
+<h1>Admin Dashboard</h1>
+<p class="sub">Platform safety overview, pending verifications, and recent reports</p>
+
+<section class="admin-stats-grid">
+  <article class="admin-stat-card lav">
+    <span>Total Reports</span>
+    <strong>{{ stats.total_reports if stats else 0 }}</strong>
+  </article>
+  <article class="admin-stat-card coral">
+    <span>Urgent Reports</span>
+    <strong>{{ stats.urgent_reports if stats else 0 }}</strong>
+  </article>
+  <article class="admin-stat-card blue">
+    <span>Active Administrators</span>
+    <strong>{{ stats.admins_online if stats else 0 }}</strong>
+  </article>
+</section>
+
+<section class="admin-card">
+  <div class="admin-card-head">
+    <h2>Pending Verifications</h2>
+    <a href="{{ url_for('admin.admin_therapist_verification') }}" class="check-pill-btn">View All →</a>
+  </div>
+  <div class="list-rows">
+    {% for item in pending_verifications %}
+    <div class="list-row">
+      <div class="row-subject">{{ item.name }}</div>
+      <div class="row-date">{{ item.date }}</div>
+      <a href="{{ url_for('admin.admin_therapist_verification') }}" class="check-pill-btn">Check →</a>
+    </div>
+    {% else %}
+    <div class="list-row">
+      <div class="row-subject" style="color:var(--muted);font-weight:400;">No current pending verifications.</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="admin-card">
+  <div class="admin-card-head">
+    <h2>Recent Reports</h2>
+    <a href="{{ url_for('admin.admin_reports') }}" class="check-pill-btn">View All →</a>
+  </div>
+  <div class="list-rows">
+    {% for item in recent_reports %}
+    <div class="list-row">
+      <div class="row-subject">{{ item.name }}</div>
+      <div class="row-date">{{ item.date }}</div>
+      <a href="{{ url_for('admin.admin_reports') }}" class="check-pill-btn">Check →</a>
+    </div>
+    {% else %}
+    <div class="list-row">
+      <div class="row-subject" style="color:var(--muted);font-weight:400;">No reports filed yet.</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

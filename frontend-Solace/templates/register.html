@@ -1,0 +1,87 @@
+{% extends "auth-base.html" %}
+{% block title %}Create account · Solace{% endblock %}
+
+{% block content %}
+<h1 class="card-title">Create Your Account</h1>
+<p class="card-subtitle">Start your journey in a safe space.</p>
+
+<div class="tabs" role="tablist" aria-label="Account type">
+  <button type="button" class="tab active" role="tab" data-role="client" aria-selected="true">Client</button>
+  <button type="button" class="tab" role="tab" data-role="therapist" aria-selected="false">Therapist</button>
+</div>
+
+<form class="form-panel" id="register-form" novalidate>
+  <input type="hidden" name="role" id="role" value="client">
+
+  <div class="field checkbox client-only">
+    <input type="checkbox" id="anonymous" name="anonymous">
+    <label for="anonymous">Register anonymously (assigned as <strong>anonymous#number</strong>)</label>
+  </div>
+
+  <div class="field">
+    <label for="fullname">Full Name*</label>
+    <input type="text" id="fullname" name="fullname" placeholder="Your full name" autocomplete="name" required>
+    <small class="error" aria-live="polite"></small>
+  </div>
+
+  <div class="field">
+    <label for="email">Email*</label>
+    <input type="email" id="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+    <small class="error" aria-live="polite"></small>
+  </div>
+
+  <div class="field">
+    <label for="password">Password*</label>
+    <div class="input-wrap">
+      <input type="password" id="password" name="password" placeholder="At least 8 characters" autocomplete="new-password" required>
+      <button type="button" class="toggle-pw" aria-label="Show password">Show</button>
+    </div>
+    <small class="error" aria-live="polite"></small>
+  </div>
+
+  <div class="field">
+    <label for="confirm">Confirm Password*</label>
+    <div class="input-wrap">
+      <input type="password" id="confirm" name="confirm" placeholder="Re-enter your password" autocomplete="new-password" required>
+      <button type="button" class="toggle-pw" aria-label="Show password">Show</button>
+    </div>
+    <small class="error" aria-live="polite"></small>
+    <small class="match-ok" id="confirm-match" aria-live="polite"></small>
+  </div>
+
+  <!-- Therapist-only fields -->
+  <div class="therapist-only" hidden>
+    <div class="field">
+      <label for="license">License Number*</label>
+      <input type="text" id="license" name="license" placeholder="Your professional license number">
+      <small class="error" aria-live="polite"></small>
+    </div>
+
+    <div class="field">
+      <label for="specialization">Specialization (optional)</label>
+      <input type="text" id="specialization" name="specialization" placeholder="e.g. Anxiety, CBT, Stress">
+      <small class="error" aria-live="polite"></small>
+    </div>
+
+    <div class="field">
+      <input type="file" id="credentials" name="credentials" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden>
+      <label for="credentials" class="upload-link">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        <span id="credentials-name">Verify your credentials</span>
+      </label>
+      <small class="error" aria-live="polite"></small>
+    </div>
+  </div>
+
+  <div class="field checkbox">
+    <input type="checkbox" id="terms" name="terms" required>
+    <label for="terms">I agree to the <a href="#" class="link">Terms</a> and <a href="#" class="link">Privacy Policy</a></label>
+    <small class="error" aria-live="polite"></small>
+  </div>
+
+  <p class="error" id="auth-error" aria-live="polite"></p>
+  <button type="submit" class="btn-primary">Create Account</button>
+
+  <p class="switch">Already have an account? <a href="{{ url_for('auth.login') }}" class="link strong">Sign In</a></p>
+</form>
+{% endblock %}

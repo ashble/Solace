@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Dashboard{% endblock %} - Solace</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/sidebar.css') }}">
+</head>
+<body>
+
+{% set icons = url_for('static', filename='img/icons/') %}
+<div class="layout">
+  <aside>
+    <a class="logo" href="/" aria-label="Solace home"><img src="{{ url_for('static', filename='img/logo-dark.png') }}" alt="Solace"></a>
+    <nav>
+      <div class="group">Main Menu</div>
+
+      {% if role == 'client' %}
+        <a href="/client" class="{{ 'active' if active_tab == 'dashboard' }}"><img class="nav-icon" src="{{ icons }}home.png" alt="">Dashboard</a>
+        <a href="/search-therapist" class="{{ 'active' if active_tab == 'search' }}"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Find Therapist</a>
+        <a href="/chats" class="{{ 'active' if active_tab == 'messages' }}"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Messages</a>
+        <a href="/schedule" class="{{ 'active' if active_tab == 'appointments' }}"><img class="nav-icon" src="{{ icons }}schedule.png" alt="">Schedule</a>
+
+      {% elif role == 'admin' %}
+        <a href="/admin" class="{{ 'active' if active_tab == 'dashboard' }}"><img class="nav-icon" src="{{ icons }}home.png" alt="">Dashboard</a>
+        <a href="/admin/reports" class="{{ 'active' if active_tab == 'reports' }}"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Reports</a>
+        <a href="/admin/user-management" class="{{ 'active' if active_tab == 'users' }}"><img class="nav-icon" src="{{ icons }}clients.png" alt="">User Management</a>
+        <a href="/admin/verification" class="{{ 'active' if active_tab == 'verification' }}"><img class="nav-icon" src="{{ icons }}verification.png" alt="">Therapist Verification</a>
+
+      {% else %}
+        <a href="/therapist" class="{{ 'active' if active_tab == 'dashboard' }}"><img class="nav-icon" src="{{ icons }}home.png" alt="">Dashboard</a>
+        <a href="/chats" class="{{ 'active' if active_tab == 'messages' }}"><img class="nav-icon" src="{{ icons }}messages.png" alt="">Messages</a>
+        <a href="/therapist/appointments" class="{{ 'active' if active_tab == 'appointments' }}"><img class="nav-icon" src="{{ icons }}appointments.png" alt="">Appointments</a>
+        <a href="/therapist/clients" class="{{ 'active' if active_tab == 'clients' }}"><img class="nav-icon" src="{{ icons }}clients.png" alt="">My Clients</a>
+      {% endif %}
+
+      <div class="group">Account</div>
+      <a href="/profile?role={{ role }}" class="{{ 'active' if active_tab == 'profile' }}"><img class="nav-icon" src="{{ icons }}profile.png" alt="">Profile</a>
+      <a href="/settings?role={{ role }}" class="{{ 'active' if active_tab == 'settings' }}"><img class="nav-icon" src="{{ icons }}settings.png" alt="">Settings</a>
+    </nav>
+    <a class="logout" href="/logout"><img class="nav-icon" src="{{ icons }}log-out.png" alt="">Log Out</a>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <div class="user-pill">
+        <span class="avatar"></span>
+        <span>{{ user.display_name }}<small>{{ user.role }}</small></span>
+      </div>
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script src="{{ url_for('static', filename='js/api.js') }}"></script>
+<script src="{{ url_for('static', filename='js/solace-dropdown.js') }}"></script>
+{% block js %}{% endblock %}
+</body>
+</html>

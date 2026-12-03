@@ -63,7 +63,7 @@
   margin: 0 auto 2px;
   /* The supplied logo is brown on white. This drops the white and tints it
      peach. With a transparent PNG you can remove these two lines. */
-  filter: invert(1) grayscale(1) sepia(1) saturate(1.6) brightness(1.15);
+  filter: invert(1) grayscale(1) sepia(0.55) saturate(1.1) hue-rotate(-14deg) brightness(1.12);
   mix-blend-mode: screen;
 }
 
@@ -152,6 +152,11 @@
 .auth-body .field.invalid input[type="email"],
 .auth-body .field.invalid input[type="password"] { border-color: var(--auth-error); }
 
+.auth-body .field.valid input[type="password"] {
+  border-color: #2e8b57;
+  box-shadow: 0 0 0 3px rgba(46, 139, 87, 0.16);
+}
+
 .auth-body .error {
   display: block;
   margin-top: 4px;
@@ -159,7 +164,21 @@
   color: var(--auth-error);
 }
 
-.auth-body .error:empty { display: none; }
+.auth-body .match-ok {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: #1f6f4a;
+}
+
+.auth-body .error:empty,
+.auth-body .match-ok:empty { display: none; }
+
+.auth-body input:disabled {
+  background: #f5eff9;
+  color: var(--auth-ink-soft);
+  cursor: not-allowed;
+}
 
 /* Password show/hide */
 .auth-body .input-wrap { position: relative; }
@@ -242,7 +261,12 @@
 
 .auth-body .link:hover { color: #000; }
 
-.auth-body .form-panel > .link { display: inline-block; margin-top: 14px; }
+.auth-body .form-panel > .link {
+  display: block;
+  width: fit-content;
+  margin: 14px auto 0;
+  text-align: center;
+}
 
 .auth-body .switch {
   margin: 14px 0 2px;

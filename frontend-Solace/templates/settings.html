@@ -1,0 +1,217 @@
+{% extends "sidebar.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/settings.css') }}">
+
+<div class="settings-body st-embedded">
+  <header class="st-header">
+    <span class="st-header-icon">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </span>
+    <h1>Settings</h1>
+  </header>
+
+  {% if role == 'admin' %}
+  <form id="settings-form" class="st-grid" data-role="{{ role }}" novalidate>
+    <!-- Left column -->
+    <div class="st-col">
+      <section class="st-card">
+        <h2>Profile</h2>
+        <div class="st-field">
+          <label for="full-name">Full Name</label>
+          <input type="text" id="full-name" name="full_name" value="{{ profile.full_name or profile.name or '' }}" placeholder="Value" autocomplete="name">
+        </div>
+        <div class="st-field">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" value="{{ profile.email or '' }}" placeholder="Value" autocomplete="email">
+        </div>
+        <div class="st-field">
+          <label for="department">Department</label>
+          <input type="text" id="department" name="department" value="{{ profile.department or '' }}" placeholder="Value">
+        </div>
+      </section>
+
+      <section class="st-card">
+        <h2>Notifications</h2>
+        <label class="st-check">
+          <span>Email Notifications</span>
+          <input type="checkbox" name="notification_email" {{ 'checked' if profile.notification_email }}>
+        </label>
+        <label class="st-check">
+          <span>Security Alerts</span>
+          <input type="checkbox" name="notification_security" {{ 'checked' if profile.notification_security }}>
+        </label>
+        <label class="st-check">
+          <span>Safety Report Alerts</span>
+          <input type="checkbox" name="notification_reports" {{ 'checked' if profile.notification_reports }}>
+        </label>
+      </section>
+    </div>
+
+    <!-- Right column -->
+    <div class="st-col">
+      <section class="st-card">
+        <h2>Privacy and Security</h2>
+        <div class="st-field">
+          <label for="security-status">Security Status</label>
+          <input type="text" id="security-status" name="security_status" value="{{ profile.security_status or '' }}" placeholder="Value">
+        </div>
+        <label class="st-check st-check--lg">
+          <span>Two-Factor Authentication</span>
+          <input type="checkbox" name="two_factor" {{ 'checked' if profile.two_factor }}>
+        </label>
+        <a href="#" class="st-change-pw" id="change-pw-link">Change password</a>
+      </section>
+
+      <div class="st-actions">
+        <button type="submit" class="st-btn st-btn--primary">Save Changes</button>
+        <button type="reset" class="st-btn st-btn--outline" id="cancel-btn">Cancel</button>
+        <a href="/logout" class="st-signout" id="signout-link">Sign Out</a>
+      </div>
+    </div>
+  </form>
+
+  {% else %}
+  {% set cur_format = profile.session_format if profile.session_format in ['Video', 'Messages'] else 'Video' %}
+  {% set cur_time = profile.preferred_time if profile.preferred_time in ['Morning', 'Afternoon', 'Evening'] else 'Evening' %}
+  <form id="settings-form" class="st-grid" data-role="{{ role }}" novalidate>
+    <!-- Left column -->
+    <div class="st-col">
+      <section class="st-card">
+        <h2>Profile</h2>
+        <div class="st-field">
+          <label for="full-name">Full Name</label>
+          <input type="text" id="full-name" name="full_name" value="{{ profile.full_name or profile.name or '' }}" placeholder="Value" autocomplete="name">
+        </div>
+        <div class="st-field">
+          <label for="phone">Phone Number</label>
+          <input type="tel" id="phone" name="phone" value="{{ profile.phone or '' }}" placeholder="Value" autocomplete="tel">
+        </div>
+        <div class="st-field">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" value="{{ profile.email or '' }}" placeholder="Value" autocomplete="email">
+        </div>
+      </section>
+
+      <section class="st-card">
+        <h2>Care Preference</h2>
+        <div class="st-field st-field--select">
+          <span class="st-label" id="lbl-format">Session format</span>
+          <div class="st-dropdown" data-default="{{ cur_format }}">
+            <input type="hidden" name="session_format" value="{{ cur_format }}">
+            <button type="button" class="st-dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-format">
+              <span class="st-dd-value">{{ cur_format }}</span>
+              <svg class="st-dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <ul class="st-dd-list" role="listbox" aria-labelledby="lbl-format" tabindex="-1" hidden>
+              <li role="option" id="session_format-0" data-value="Video" aria-selected="{{ 'true' if cur_format == 'Video' else 'false' }}">Video</li>
+              <li role="option" id="session_format-1" data-value="Messages" aria-selected="{{ 'true' if cur_format == 'Messages' else 'false' }}">Messages</li>
+            </ul>
+          </div>
+        </div>
+        <div class="st-field st-field--select">
+          <span class="st-label" id="lbl-time">Preferred Time</span>
+          <div class="st-dropdown" data-default="{{ cur_time }}">
+            <input type="hidden" name="preferred_time" value="{{ cur_time }}">
+            <button type="button" class="st-dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lbl-time">
+              <span class="st-dd-value">{{ cur_time }}</span>
+              <svg class="st-dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <ul class="st-dd-list" role="listbox" aria-labelledby="lbl-time" tabindex="-1" hidden>
+              <li role="option" id="preferred_time-0" data-value="Morning" aria-selected="{{ 'true' if cur_time == 'Morning' else 'false' }}">Morning</li>
+              <li role="option" id="preferred_time-1" data-value="Afternoon" aria-selected="{{ 'true' if cur_time == 'Afternoon' else 'false' }}">Afternoon</li>
+              <li role="option" id="preferred_time-2" data-value="Evening" aria-selected="{{ 'true' if cur_time == 'Evening' else 'false' }}">Evening</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="st-card">
+        <h2>Notifications</h2>
+        <label class="st-check">
+          <span>Message Alerts</span>
+          <input type="checkbox" name="message_alerts" {{ 'checked' if profile.message_alerts }}>
+        </label>
+        <label class="st-check">
+          <span>Session Reminders</span>
+          <input type="checkbox" name="session_reminders" {{ 'checked' if profile.session_reminders }}>
+        </label>
+      </section>
+    </div>
+
+    <!-- Right column -->
+    <div class="st-col">
+      <section class="st-card">
+        <h2>Privacy and Security</h2>
+        <label class="st-check st-check--lg">
+          <span>Let other users see your profile</span>
+          <input type="checkbox" name="public_profile" {{ 'checked' if profile.public_profile }}>
+        </label>
+        <label class="st-check st-check--lg">
+          <span>Let therapists see your profile</span>
+          <input type="checkbox" name="therapist_profile" {{ 'checked' if profile.therapist_profile }}>
+        </label>
+        <label class="st-check st-check--lg">
+          <span>Two-Factor Authentication</span>
+          <input type="checkbox" name="two_factor" {{ 'checked' if profile.two_factor }}>
+        </label>
+        <a href="#" class="st-change-pw" id="change-pw-link">Change password</a>
+      </section>
+
+      <section class="st-card">
+        <h2>Emergency Contact</h2>
+        <div class="st-field">
+          <label for="contact-name">Contact Name</label>
+          <input type="text" id="contact-name" name="contact_name" value="{{ profile.contact_name or '' }}" placeholder="Value">
+        </div>
+        <div class="st-field">
+          <label for="contact-phone">Phone Number</label>
+          <input type="tel" id="contact-phone" name="contact_phone" value="{{ profile.contact_phone or '' }}" placeholder="Value">
+        </div>
+        <p class="st-note">Only if your therapist is concerned about your safety</p>
+      </section>
+
+      <div class="st-actions">
+        <a href="#" class="st-delete" id="delete-account">Delete your account</a>
+        <button type="submit" class="st-btn st-btn--primary">Save Changes</button>
+        <button type="reset" class="st-btn st-btn--outline" id="cancel-btn">Cancel</button>
+        <a href="/logout" class="st-signout" id="signout-link">Sign Out</a>
+      </div>
+    </div>
+  </form>
+  {% endif %}
+
+  <dialog class="st-dialog" id="change-pw-dialog" aria-labelledby="change-pw-title">
+    <div class="st-dialog-head">
+      <h2 id="change-pw-title">Change Password</h2>
+      <button type="button" class="st-dialog-close" id="close-pw-dialog" aria-label="Close">×</button>
+    </div>
+    <form id="change-pw-form" novalidate>
+      <div class="st-field">
+        <label for="current-password">Current Password</label>
+        <input type="password" id="current-password" name="current_password" autocomplete="current-password" required>
+      </div>
+      <div class="st-field">
+        <label for="new-password">New Password (at least 8 characters)</label>
+        <input type="password" id="new-password" name="new_password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <div class="st-field">
+        <label for="confirm-new-password">Confirm New Password</label>
+        <input type="password" id="confirm-new-password" name="confirm_password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <p class="st-dialog-err" id="change-pw-error" aria-live="polite"></p>
+      <div class="st-dialog-actions">
+        <button type="button" class="st-btn st-btn--outline" id="cancel-pw-dialog">Cancel</button>
+        <button type="submit" class="st-btn st-btn--primary">Update Password</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="st-toast" id="st-toast" role="status" aria-live="polite" hidden></div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}

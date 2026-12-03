@@ -1,0 +1,185 @@
+{% extends "sidebar.html" %}
+{% block title %}Therapist Settings{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/settings.css') }}">
+
+{% set tz_options = [
+  'Asia/Manila (GMT+8)',
+  'Asia/Singapore (GMT+8)',
+  'Europe/London (GMT+0)',
+  'America/New_York (GMT-5)',
+  'America/Los_Angeles (GMT-8)',
+  'Australia/Sydney (GMT+11)'
+] %}
+{% set cur_tz = profile.timezone if profile.timezone in tz_options else '' %}
+{% set active_days = profile.working_days_list if profile.working_days_list is defined else ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] %}
+{% set day_chips = [('Mon', 'M'), ('Tue', 'T'), ('Wed', 'W'), ('Thu', 'T'), ('Fri', 'F'), ('Sat', 'S'), ('Sun', 'S')] %}
+
+<div class="settings-body st-embedded">
+  <header class="st-header">
+    <span class="st-header-icon">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </span>
+    <h1>Settings</h1>
+  </header>
+
+  <form id="settings-form" class="st-grid" data-role="therapist" novalidate>
+
+    <!-- Left column -->
+    <div class="st-col">
+      <section class="st-card">
+        <h2>Profile</h2>
+        <div class="st-field">
+          <label for="full-name">Full Name</label>
+          <input type="text" id="full-name" name="full_name" value="{{ profile.full_name or profile.name or '' }}" placeholder="Value" autocomplete="name">
+        </div>
+        <div class="st-field">
+          <label for="phone">Phone Number</label>
+          <input type="tel" id="phone" name="phone" value="{{ profile.phone or '' }}" placeholder="Value" autocomplete="tel">
+        </div>
+        <div class="st-field">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" value="{{ profile.email or '' }}" placeholder="Value" autocomplete="email">
+        </div>
+        <div class="st-field">
+          <label for="license">License Number</label>
+          <div class="st-license-row">
+            <input type="text" id="license" name="license" value="{{ profile.license or '' }}" placeholder="Value">
+            <input type="file" id="credentials" name="credentials" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden>
+            <label for="credentials" class="st-verify" id="verify-link" data-default="{{ profile.credentials_label or 'Verify credentials' }}">{{ profile.credentials_label or 'Verify credentials' }}</label>
+          </div>
+        </div>
+      </section>
+
+      <section class="st-card">
+        <h2>Professional Information</h2>
+        <div class="st-field">
+          <label for="qualification">Qualification</label>
+          <input type="text" id="qualification" name="qualification" value="{{ profile.qualification or profile.education or '' }}" placeholder="Value">
+        </div>
+        <div class="st-field">
+          <label for="specializations">Specializations</label>
+          <input type="text" id="specializations" name="specializations" value="{{ profile.specializations or profile.specialty or '' }}" placeholder="Value">
+        </div>
+        <div class="st-field">
+          <label for="about">About Me</label>
+          <textarea id="about" name="about" rows="1" placeholder="Value">{{ profile.about or profile.bio or '' }}</textarea>
+        </div>
+        <div class="st-field">
+          <label for="availability-summary">Availability</label>
+          <input type="text" id="availability-summary" name="availability_summary" value="{{ profile.availability_summary or profile.availability or '-' }}" readonly>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right column -->
+    <div class="st-col">
+      <section class="st-card">
+        <h2>Availability</h2>
+        <div class="st-field">
+          <label for="tz-btn">Timezone</label>
+          <div class="st-dropdown st-dropdown--sm" data-default="{{ cur_tz }}">
+            <input type="hidden" name="timezone" value="{{ cur_tz }}">
+            <button type="button" class="st-dd-btn" id="tz-btn" aria-haspopup="listbox" aria-expanded="false" data-placeholder="Dropdown">
+              <span class="st-dd-value {{ 'is-placeholder' if not cur_tz }}">{{ cur_tz or 'Dropdown' }}</span>
+              <svg class="st-dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <ul class="st-dd-list" role="listbox" aria-label="Timezone" tabindex="-1" hidden>
+              {% for tz in tz_options %}
+              <li role="option" id="tz-{{ loop.index0 }}" data-value="{{ tz }}" aria-selected="{{ 'true' if cur_tz == tz else 'false' }}">{{ tz }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+
+        <div class="st-hours-row">
+          <span id="hours-summary">{{ profile.hours_summary or 'Mon–Fri · 9:00–17:00' }}</span>
+          <button type="button" class="st-link-btn" id="edit-hours" aria-expanded="false" aria-controls="hours-editor">Edit hours</button>
+        </div>
+
+        <div class="st-hours-editor" id="hours-editor" hidden>
+          <p class="st-editor-label">Working days</p>
+          <div class="st-days" role="group" aria-label="Working days">
+            {% for day_code, day_letter in day_chips %}
+            {% set is_on = day_code in active_days %}
+            <button type="button" class="st-day {{ 'is-on' if is_on }}" data-day="{{ day_code }}" aria-pressed="{{ 'true' if is_on else 'false' }}" aria-label="{{ day_code }}">{{ day_letter }}</button>
+            {% endfor %}
+          </div>
+          <div class="st-times">
+            <label>From <input type="time" id="hours-start" value="{{ profile.hours_start or '09:00' }}"></label>
+            <label>To <input type="time" id="hours-end" value="{{ profile.hours_end or '17:00' }}"></label>
+          </div>
+          <button type="button" class="st-btn st-btn--primary st-editor-done" id="hours-done">Done</button>
+        </div>
+        <input type="hidden" name="working_days" id="working-days" value="{{ profile.working_days or 'Mon,Tue,Wed,Thu,Fri' }}">
+        <input type="hidden" name="working_hours" id="working-hours" value="{{ profile.working_hours or '09:00-17:00' }}">
+      </section>
+
+      <section class="st-card">
+        <h2>Notifications</h2>
+        <label class="st-check">
+          <span>Client Requests</span>
+          <input type="checkbox" name="client_requests" {{ 'checked' if profile.client_requests }}>
+        </label>
+        <label class="st-check">
+          <span>Session Reminders</span>
+          <input type="checkbox" name="session_reminders" {{ 'checked' if profile.session_reminders }}>
+        </label>
+        <label class="st-check">
+          <span>Client Messages</span>
+          <input type="checkbox" name="client_messages" {{ 'checked' if profile.client_messages }}>
+        </label>
+      </section>
+
+      <section class="st-card">
+        <h2>Privacy and Security</h2>
+        <label class="st-check st-check--lg">
+          <span>Two-Factor Authentication</span>
+          <input type="checkbox" name="two_factor" {{ 'checked' if profile.two_factor }}>
+        </label>
+        <a href="#" class="st-change-pw" id="change-pw-link">Change password</a>
+      </section>
+
+      <div class="st-actions">
+        <button type="submit" class="st-btn st-btn--primary">Save Changes</button>
+        <button type="reset" class="st-btn st-btn--outline" id="cancel-btn">Cancel</button>
+        <a href="/logout" class="st-signout" id="signout-link">Sign Out</a>
+      </div>
+    </div>
+
+  </form>
+
+  <dialog class="st-dialog" id="change-pw-dialog" aria-labelledby="change-pw-title">
+    <div class="st-dialog-head">
+      <h2 id="change-pw-title">Change Password</h2>
+      <button type="button" class="st-dialog-close" id="close-pw-dialog" aria-label="Close">×</button>
+    </div>
+    <form id="change-pw-form" novalidate>
+      <div class="st-field">
+        <label for="current-password">Current Password</label>
+        <input type="password" id="current-password" name="current_password" autocomplete="current-password" required>
+      </div>
+      <div class="st-field">
+        <label for="new-password">New Password (at least 8 characters)</label>
+        <input type="password" id="new-password" name="new_password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <div class="st-field">
+        <label for="confirm-new-password">Confirm New Password</label>
+        <input type="password" id="confirm-new-password" name="confirm_password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <p class="st-dialog-err" id="change-pw-error" aria-live="polite"></p>
+      <div class="st-dialog-actions">
+        <button type="button" class="st-btn st-btn--outline" id="cancel-pw-dialog">Cancel</button>
+        <button type="submit" class="st-btn st-btn--primary">Update Password</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="st-toast" id="st-toast" role="status" aria-live="polite" hidden></div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}
