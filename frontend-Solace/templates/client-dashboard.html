@@ -2,6 +2,7 @@
 {% block title %}Client Dashboard{% endblock %}
 
 {% block content %}
+<div class="dash">
   <h1>Welcome Home, {{ user.name }}</h1>
   <p class="sub">Perhaps healing is learning to glow again, little by little.</p>
 
@@ -15,7 +16,7 @@
         <p>No upcoming appointments. Book one to get started.</p>
       {% endif %}
     </div>
-    <span class="arrow">→</span>
+    <span class="arrow" aria-hidden="true">→</span>
   </a>
 
   <div class="cards two">
@@ -33,10 +34,7 @@
 
   <section class="daily-reminder" aria-label="Daily Reminder">
     <div class="daily-head">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+      <img class="daily-icon" src="{{ url_for('static', filename='img/icons/reminder.png') }}" alt="">
       <span>Daily Reminder</span>
     </div>
     <p id="dailyReminderText">{{ daily_reminder }}</p>
@@ -44,11 +42,7 @@
 
   <section class="daily-question" aria-label="Daily Question">
     <div class="daily-head">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-        <path d="M9.75 9a2.25 2.25 0 0 1 4.35.75c0 1.5-2.1 2-2.1 3"/>
-        <circle cx="12" cy="14.5" r=".5" fill="currentColor"/>
-      </svg>
+      <img class="daily-icon" src="{{ url_for('static', filename='img/icons/question.png') }}" alt="">
       <span>Daily Question</span>
     </div>
     <p class="daily-question-prompt" id="dailyQuestionPrompt">{{ daily_question }}</p>
@@ -67,6 +61,7 @@
     </form>
     <p class="daily-question-status" id="dailyQuestionStatus" aria-live="polite"></p>
   </section>
+</div>
 {% endblock %}
 
 {% block js %}
