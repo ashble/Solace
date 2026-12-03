@@ -4,6 +4,7 @@ from flask import Blueprint, abort, current_app, jsonify, render_template, reque
 from extensions import db
 from models import Report, TherapistVerification, User
 from auth_helpers import csrf_required, current_user, role_required
+from routes.auth_routes import perform_2fa_disable, perform_2fa_setup, perform_2fa_status, perform_2fa_verify
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -199,3 +200,32 @@ def admin_therapist_document(verification_id, filename):
     if stored_name != filename:
         abort(404)
     return send_from_directory(current_app.config["CREDENTIAL_UPLOAD_FOLDER"], stored_name)
+
+
+@admin_bp.get("/api/admin/2fa/status")
+@role_required("admin")
+def admin_2fa_status():
+    return perform_2fa_status(current_user())
+
+
+@admin_bp.post("/api/admin/2fa/setup")
+@role_required("admin")
+@csrf_required
+def admin_2fa_setup():
+    return perform_2fa_setup(current_user())
+
+
+@admin_bp.post("/api/admin/2fa/verify")
+@role_required("admin")
+@csrf_required
+def admin_2fa_verify():
+    payload = request.get_json(silent=True) or {}
+    return perform_2fa_verify(current_user(), str(payload.get("code") or "").strip())
+
+
+@admin_bp.post("/api/admin/2fa/disable")
+@role_required("admin")
+@csrf_required
+def admin_2fa_disable():
+    payload = request.get_json(silent=True) or {}
+    return perform_2fa_disable(current_user(), str(payload.get("code") or "").strip())

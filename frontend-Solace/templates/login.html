@@ -21,6 +21,12 @@
     <small class="error" aria-live="polite"></small>
   </div>
 
+  <div class="field" id="totpField" hidden>
+    <label for="totpCode">2FA Authenticator Code</label>
+    <input type="text" id="totpCode" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
+    <small class="error" aria-live="polite"></small>
+  </div>
+
   <p class="error" id="auth-error" aria-live="polite"></p>
   <button type="submit" class="btn-primary">Sign In</button>
 

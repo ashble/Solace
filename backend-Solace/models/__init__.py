@@ -7,3 +7,5 @@ from .conversation import Conversation, Message
 from .user_profile import UserProfile
 from .therapist_availability import TherapistAvailability, TherapistUnavailableDate
 from .daily_reflection import DailyReflection
+from .admin_two_factor import AdminTwoFactor
+from .user_two_factor import UserTwoFactor

@@ -3,7 +3,7 @@ from flask import Blueprint, render_template, redirect, jsonify, request, abort
 from auth_helpers import csrf_required, current_user, login_required, role_required
 from daily_prompts import DAILY_QUESTIONS, DAILY_REMINDERS
 from extensions import db
-from models import Appointment, DailyReflection, TherapistProfile, User
+from models import Appointment, Conversation, DailyReflection, TherapistProfile, User
 from session_helpers import (
     allowed_session_types_for,
     ensure_meeting_link,
@@ -200,6 +200,77 @@ def client_schedule():
         has_office=therapist_has_office(therapist),
         user={"name": user.name, "display_name": user.name, "role": "Client"},
     )
+
+@client_bp.route("/sessions")
+@role_required("client")
+def client_sessions():
+    from app import display_appointment_date
+    user = current_user()
+    items = (
+        Appointment.query
+        .filter_by(client_id=user.id)
+        .order_by(Appointment.scheduled_at.asc(), Appointment.id.desc())
+        .all()
+    )
+    upcoming_sessions = []
+    past_sessions = []
+
+    for item in items:
+        status_title = (item.status or "Pending").capitalize()
+        status_lower = status_title.lower()
+        is_video = is_video_session(item)
+        is_chat = (item.session_type or "").strip().lower() == "chat"
+        is_active_now, window_state, _, _ = session_window_state(item)
+
+        conv = Conversation.query.filter_by(client_id=user.id, therapist_id=item.therapist_id).first()
+        can_join_video = is_video and status_lower == "confirmed" and is_active_now
+        can_open_chat = bool(conv) and status_lower == "confirmed" and is_active_now
+
+        if status_lower == "pending":
+            hint = "Awaiting therapist confirmation"
+        elif status_lower == "confirmed" and window_state == "upcoming":
+            hint = "Session room opens 10 minutes before start"
+        elif status_lower == "confirmed" and window_state == "ended":
+            hint = "Session window ended"
+        elif status_lower == "confirmed" and not is_video and not is_chat:
+            hint = "Confirmed in-person session"
+        else:
+            hint = ""
+
+        entry = {
+            "id": item.id,
+            "therapist_name": item.therapist_name or "Assigned Therapist",
+            "display_date": display_appointment_date(item.date),
+            "raw_date": item.date,
+            "time": item.time or "—",
+            "duration_minutes": item.duration_minutes or 50,
+            "session_type": item.session_type or "Video Call",
+            "status": status_title,
+            "notes": item.notes or "",
+            "is_video": is_video,
+            "can_join_video": can_join_video,
+            "can_open_chat": can_open_chat,
+            "video_url": f"/sessions/{item.id}/video" if can_join_video else None,
+            "chat_url": f"/chats?conversation_id={conv.id}" if can_open_chat else None,
+            "can_cancel": status_lower in {"pending", "confirmed"} and window_state != "ended",
+            "hint": hint,
+            "window_state": window_state,
+        }
+        if status_lower in {"pending", "confirmed"} and window_state != "ended":
+            upcoming_sessions.append(entry)
+        else:
+            past_sessions.append(entry)
+
+    return render_template(
+        "client-sessions.html",
+        role="client",
+        active_tab="sessions",
+        active_page="sessions",
+        upcoming_sessions=upcoming_sessions,
+        past_sessions=past_sessions,
+        user={"id": user.id, "name": user.name, "display_name": user.name, "role": "Client"},
+    )
+
 
 @client_bp.route("/chats")
 @role_required("client", "therapist")

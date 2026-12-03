@@ -9,9 +9,10 @@ from flask import Blueprint, current_app, jsonify, redirect, render_template, re
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
-from auth_helpers import csrf_required, current_user, dashboard_url_for
+from auth_helpers import csrf_required, current_user, dashboard_url_for, login_required
 from extensions import db
-from models import TherapistProfile, TherapistVerification, User, UserProfile
+from models import AdminTwoFactor, TherapistProfile, TherapistVerification, User, UserProfile, UserTwoFactor
+from totp_helpers import build_otpauth_uri, generate_totp_secret, verify_totp
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -94,6 +95,14 @@ def api_login():
         return jsonify(error="Your therapist account is awaiting admin verification."), 403
     if user.status != "active":
         return jsonify(error="This account is currently inactive."), 403
+
+    tfa = get_or_migrate_user_2fa(user.id)
+    if tfa and tfa.enabled and tfa.secret:
+        totp_code = str(payload.get("totp_code") or "").strip()
+        if not totp_code:
+            return jsonify(error="Enter your 6-digit 2FA authenticator code.", requires_2fa=True), 401
+        if not verify_totp(tfa.secret, totp_code):
+            return jsonify(error="Invalid 6-digit 2FA verification code.", requires_2fa=True), 401
 
     user.last_seen_at = datetime.utcnow()
     db.session.commit()
@@ -246,3 +255,108 @@ def api_logout():
         db.session.commit()
     session.clear()
     return jsonify(ok=True, redirect="/")
+
+
+def get_or_migrate_user_2fa(user_id):
+    """Return UserTwoFactor for user_id, migrating any legacy AdminTwoFactor row non-destructively."""
+    record = UserTwoFactor.query.filter_by(user_id=user_id).first()
+    if record:
+        return record
+    legacy = AdminTwoFactor.query.filter_by(user_id=user_id).first()
+    if legacy:
+        record = UserTwoFactor(
+            user_id=user_id,
+            secret=legacy.secret,
+            pending_secret=legacy.pending_secret,
+            enabled=legacy.enabled,
+            verified_at=legacy.verified_at,
+        )
+        db.session.add(record)
+        db.session.commit()
+    return record
+
+
+def is_user_2fa_enabled(user_id):
+    record = get_or_migrate_user_2fa(user_id)
+    return bool(record and record.enabled and record.secret)
+
+
+def perform_2fa_status(user):
+    return jsonify(enabled=is_user_2fa_enabled(user.id))
+
+
+def perform_2fa_setup(user):
+    record = get_or_migrate_user_2fa(user.id)
+    if record and record.enabled:
+        return jsonify(error="Two-factor authentication is already enabled."), 409
+    pending = generate_totp_secret()
+    if record:
+        record.pending_secret = pending
+    else:
+        record = UserTwoFactor(user_id=user.id, pending_secret=pending, enabled=False)
+        db.session.add(record)
+    db.session.commit()
+    return jsonify(
+        enabled=False,
+        manual_key=pending,
+        otpauth_uri=build_otpauth_uri(pending, user.email),
+        issuer="Solace",
+        account=user.email,
+    )
+
+
+def perform_2fa_verify(user, code):
+    record = get_or_migrate_user_2fa(user.id)
+    if not record or not record.pending_secret:
+        return jsonify(error="Start 2FA setup before verifying a code."), 400
+    if not verify_totp(record.pending_secret, code):
+        return jsonify(error="Invalid 6-digit verification code. Please try again."), 400
+    record.secret = record.pending_secret
+    record.pending_secret = None
+    record.enabled = True
+    record.verified_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify(enabled=True, message="Two-factor authentication is now enabled.")
+
+
+def perform_2fa_disable(user, code):
+    record = get_or_migrate_user_2fa(user.id)
+    if not record or not record.enabled or not record.secret:
+        return jsonify(error="Two-factor authentication is not enabled."), 400
+    if not verify_totp(record.secret, code):
+        return jsonify(error="Enter your current 6-digit authenticator code to disable 2FA."), 400
+    record.secret = None
+    record.pending_secret = None
+    record.enabled = False
+    record.verified_at = None
+    db.session.commit()
+    return jsonify(enabled=False, message="Two-factor authentication has been disabled.")
+
+
+@auth_bp.get("/api/auth/2fa/status")
+@login_required
+def auth_2fa_status():
+    return perform_2fa_status(current_user())
+
+
+@auth_bp.post("/api/auth/2fa/setup")
+@login_required
+@csrf_required
+def auth_2fa_setup():
+    return perform_2fa_setup(current_user())
+
+
+@auth_bp.post("/api/auth/2fa/verify")
+@login_required
+@csrf_required
+def auth_2fa_verify():
+    payload = request.get_json(silent=True) or {}
+    return perform_2fa_verify(current_user(), str(payload.get("code") or "").strip())
+
+
+@auth_bp.post("/api/auth/2fa/disable")
+@login_required
+@csrf_required
+def auth_2fa_disable():
+    payload = request.get_json(silent=True) or {}
+    return perform_2fa_disable(current_user(), str(payload.get("code") or "").strip())

@@ -31,10 +31,6 @@
       <p>{{ profile.bio or 'No introduction added yet.' }}</p>
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid #efe7f7;">
         <div class="fact-row">
-          <span class="fact-label">Availability</span>
-          <span class="fact-value">{{ profile.availability }}</span>
-        </div>
-        <div class="fact-row">
           <span class="fact-label">Service Modality</span>
           <span class="fact-value">{{ profile.session_format if profile.session_format in ['Chat and Video', 'Video only', 'Chat only'] else 'Chat and Video' }}</span>
         </div>
@@ -67,7 +63,7 @@
   <div class="avail-header">
     <div>
       <h2 id="availHeading">Weekly Availability Schedule</h2>
-      <p class="avail-sub">Choose the days and hours clients can book sessions with you (Asia/Manila, UTC+8). Add multiple blocks per day for breaks.</p>
+      <p class="avail-sub">Choose the days and hours clients can book sessions with you (Asia/Manila, UTC+8).</p>
     </div>
     <a class="privacy-link" href="/therapist/appointments?tab=upcoming">View Upcoming Appointments ↗</a>
   </div>
@@ -173,11 +169,6 @@
         <option value="Video only" {{ 'selected' if current_modality == 'Video only' }}>Video only</option>
         <option value="Chat only" {{ 'selected' if current_modality == 'Chat only' }}>Chat only</option>
       </select>
-    </div>
-
-    <div class="form-field">
-      <label for="profileAvailability">Availability</label>
-      <input id="profileAvailability" type="text" name="availability" value="{{ profile.availability }}">
     </div>
 
     <div class="form-field full">
@@ -346,38 +337,12 @@
           sep.textContent = 'to';
           blockEl.appendChild(sep);
           blockEl.appendChild(makeTimeSelect(block.end_time, day.label + ' end time ' + (idx + 1), (v) => { block.end_time = v; }));
-
-          const rmBtn = document.createElement('button');
-          rmBtn.type = 'button';
-          rmBtn.className = 'avail-btn-sm is-remove';
-          rmBtn.textContent = 'Remove';
-          rmBtn.setAttribute('aria-label', 'Remove interval ' + (idx + 1) + ' on ' + day.label);
-          rmBtn.addEventListener('click', () => {
-            day.blocks.splice(idx, 1);
-            if (day.blocks.length === 0) day.enabled = false;
-            renderSchedule();
-          });
-          blockEl.appendChild(rmBtn);
           middle.appendChild(blockEl);
         });
       }
       row.appendChild(middle);
 
       const right = document.createElement('div');
-      if (day.enabled) {
-        const addBtn = document.createElement('button');
-        addBtn.type = 'button';
-        addBtn.className = 'avail-btn-sm';
-        addBtn.textContent = '+ Add Block';
-        addBtn.addEventListener('click', () => {
-          const last = day.blocks[day.blocks.length - 1];
-          const nextStart = last && last.end_time < '17:00' ? '13:00' : '09:00';
-          const nextEnd = nextStart === '13:00' ? '17:00' : '12:00';
-          day.blocks.push({ start_time: nextStart, end_time: nextEnd });
-          renderSchedule();
-        });
-        right.appendChild(addBtn);
-      }
       row.appendChild(right);
 
       availList.appendChild(row);

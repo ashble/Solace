@@ -18,10 +18,22 @@ Returns the currently authenticated active user.
 - **Response `401`:** `{"user": null}`
 
 ### `POST /api/auth/login` — CSRF required
-Authenticates a user with email and password and sets the session cookie.
-- **Request:** `{"email": "user@example.com", "password": "..."}`
+Authenticates a user with email and password and sets the session cookie. Any account (client, therapist, or admin) with TOTP 2FA enabled must also provide `totp_code`.
+- **Request:** `{"email": "user@example.com", "password": "...", "totp_code": "123456"}` (`totp_code` required only when 2FA is enabled on the account)
 - **Response `200`:** `{"user": {...}, "redirect": "/client" | "/therapist" | "/admin"}`
-- **Errors:** `400` (missing fields), `401` (invalid credentials), `403` (pending/suspended/inactive account)
+- **Errors:** `400` (missing fields), `401` (invalid credentials, or `{"error": "...", "requires_2fa": true}` when 2FA code is missing/invalid), `403` (pending/suspended/inactive account)
+
+### `GET /api/auth/2fa/status` — Session required (all roles)
+Returns the authenticated user's own 2FA enrollment state (`{"enabled": true | false}`).
+
+### `POST /api/auth/2fa/setup` — Session and CSRF required (all roles)
+Generates a pending TOTP secret for the authenticated user and returns `{"enabled": false, "manual_key", "otpauth_uri", "issuer", "account"}` (`409` if already enabled).
+
+### `POST /api/auth/2fa/verify` — Session and CSRF required (all roles)
+Verifies 6-digit `{"code": "..."}` against `pending_secret` and activates 2FA (`400` on invalid code or missing setup).
+
+### `POST /api/auth/2fa/disable` — Session and CSRF required (all roles)
+Verifies 6-digit `{"code": "..."}` against the active secret and disables 2FA (`400` on invalid code or if not enabled).
 
 ### `POST /api/auth/register` — CSRF required (JSON or `multipart/form-data`)
 Registers a `client` or `therapist` account.
@@ -153,6 +165,10 @@ Renders `video-session.html` with an embedded Jitsi Meet room when the appointme
   - `POST /admin/therapist/verify/{verification_id}`
   - `POST /admin/therapist/reject/{verification_id}`
   - `GET /admin/therapist/document/{verification_id}/{filename}`
+  - `GET /api/admin/2fa/status`: Returns `{"enabled": true | false}`.
+  - `POST /api/admin/2fa/setup` (`@csrf_required`): Generates a pending TOTP secret and returns `{"enabled": false, "manual_key", "otpauth_uri", "issuer", "account"}` (`409` if already enabled).
+  - `POST /api/admin/2fa/verify` (`@csrf_required`): Verifies 6-digit `{"code": "..."}` against `pending_secret` and activates 2FA (`400` on invalid code or missing setup).
+  - `POST /api/admin/2fa/disable` (`@csrf_required`): Verifies 6-digit `{"code": "..."}` against active secret and disables 2FA (`400` on invalid code or if not enabled).
 
 ---
 

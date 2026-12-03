@@ -65,21 +65,31 @@
 
       if (!ok) return;
 
+      const totpInput = document.getElementById("totpCode");
+      const totpField = document.getElementById("totpField");
       const submitBtn = loginForm.querySelector('button[type="submit"]');
       if (submitBtn) submitBtn.disabled = true;
       try {
         const headers = await csrfHeaders({ "Content-Type": "application/json" });
+        const bodyPayload = {
+          email: email.value.trim(),
+          password: password.value,
+        };
+        if (totpInput && totpInput.value.trim()) {
+          bodyPayload.totp_code = totpInput.value.trim();
+        }
         const res = await fetch("/api/auth/login", {
           method: "POST",
           credentials: "same-origin",
           headers,
-          body: JSON.stringify({
-            email: email.value.trim(),
-            password: password.value,
-          }),
+          body: JSON.stringify(bodyPayload),
         });
         const data = await res.json();
         if (!res.ok) {
+          if (data.requires_2fa && totpField) {
+            totpField.hidden = false;
+            totpInput?.focus();
+          }
           setFormMessage(data.error || "Sign in failed. Please check your credentials.");
           return;
         }

@@ -470,13 +470,29 @@
   max-height: 92vh;
   overflow-y: auto;
   margin: auto;
-  background: var(--cream);
+  background: #fcf9fe;
   color: var(--plum);
+  opacity: 1;
   box-shadow: 0 24px 52px rgba(45, 29, 66, 0.28);
 }
 
 .schedule-modal::backdrop {
-  background: rgba(45, 29, 66, 0.45);
+  background: rgba(45, 29, 66, 0.48);
+}
+
+.schedule-modal .panel {
+  background: #ffffff;
+  opacity: 1;
+}
+
+.schedule-modal .solace-dd-trigger,
+.schedule-modal .solace-dd-menu {
+  background: #ffffff;
+  opacity: 1;
+}
+
+.schedule-modal .solace-dd-menu {
+  z-index: 60;
 }
 
 .schedule-modal-head {

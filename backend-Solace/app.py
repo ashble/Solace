@@ -210,7 +210,6 @@ PROFILE_DEFAULTS = {
         "bio": "Responsible for keeping the Solace community safe, supportive, and running smoothly.",
         "department": "Trust and Safety",
         "access_level": "Full platform administration",
-        "security_status": "Two-step verification enabled",
         "notification_email": True,
         "notification_security": True,
         "notification_reports": True,
@@ -242,6 +241,13 @@ def _is_verified_therapist(user_record):
     return TherapistVerification.query.filter_by(user_id=user_record.id, status="approved").first() is not None
 
 
+def _user_2fa_enabled(user_record):
+    if not user_record:
+        return False
+    from routes.auth_routes import is_user_2fa_enabled
+    return is_user_2fa_enabled(user_record.id)
+
+
 @app.route("/profile")
 def profile_page():
     user_record = current_user()
@@ -268,6 +274,7 @@ def profile_page():
         active_tab="profile",
         profile=profile,
         is_verified_therapist=_is_verified_therapist(user_record),
+        two_factor_enabled=_user_2fa_enabled(user_record),
         user=user,
     )
 
@@ -292,6 +299,7 @@ def settings_page():
         active_tab="settings",
         active_page="settings",
         profile=profile,
+        two_factor_enabled=_user_2fa_enabled(user_record),
         user=user,
     )
 

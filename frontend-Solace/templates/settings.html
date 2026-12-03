@@ -55,11 +55,6 @@
     </div>
     {% elif role == 'therapist' %}
     <div class="form-field">
-      <label for="settingsAvailability">Availability Summary</label>
-      <input id="settingsAvailability" type="text" name="availability" value="{{ profile.availability }}">
-    </div>
-
-    <div class="form-field">
       <label for="settingsFormat">Service Modality</label>
       {% set current_modality = profile.session_format if profile.session_format in ['Chat and Video', 'Video only', 'Chat only'] else 'Chat and Video' %}
       <select id="settingsFormat" name="session_format" class="solace-select">
@@ -73,11 +68,6 @@
       <label for="settingsDepartment">Department (Read-Only)</label>
       <input id="settingsDepartment" type="text" value="{{ profile.department }}" readonly disabled>
     </div>
-
-    <div class="form-field">
-      <label for="settingsSecurity">Security Status</label>
-      <input id="settingsSecurity" type="text" name="security_status" value="{{ profile.security_status }}">
-    </div>
     {% endif %}
 
     <div class="form-actions">
@@ -86,6 +76,54 @@
     </div>
   </form>
 </section>
+
+<section class="account-panel" id="twoFactorSettingsSection" aria-labelledby="settings2faHeading">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
+    <div style="max-width:560px;">
+      <h2 id="settings2faHeading" style="font-family:'Playfair Display',serif;font-size:20px;font-weight:600;color:var(--plum);margin-bottom:6px;">Two-Factor Authentication</h2>
+      <p class="sub" style="margin:0;">Add an extra layer of security to your account. When enabled, signing in requires a 6-digit verification code from your authenticator app.</p>
+    </div>
+    <div class="tfa-control-row">
+      <span id="settings2faStateLabel" style="font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:{{ '#e5f7ea' if two_factor_enabled else '#f3ecfa' }};color:{{ '#1f6f4a' if two_factor_enabled else 'var(--plum)' }};">{{ 'Enabled' if two_factor_enabled else 'Not enabled' }}</span>
+      <label class="tfa-switch" for="settings2faToggle" title="Toggle Two-Factor Authentication">
+        <input type="checkbox" id="settings2faToggle" role="switch" aria-checked="{{ 'true' if two_factor_enabled else 'false' }}" aria-label="Two-Factor Authentication" {{ 'checked' if two_factor_enabled }}>
+        <span class="tfa-switch-track"><span class="tfa-switch-thumb"></span></span>
+      </label>
+    </div>
+  </div>
+  <p class="save-notice" id="settings2faPageNotice" aria-live="polite" style="margin-top:10px;"></p>
+</section>
+
+<dialog class="profile-dialog" id="settingsTwoFactorModal" aria-labelledby="settings2faModalTitle">
+  <div class="dialog-head">
+    <h2 id="settings2faModalTitle">Set Up Two-Factor Authentication</h2>
+    <button type="button" class="dialog-close" id="closeSettings2faModal" aria-label="Close">×</button>
+  </div>
+  <div>
+    <p class="sub" id="settings2faModalDesc" style="margin-bottom:14px;">Add this setup key to your authenticator app (Google Authenticator, Authy, Microsoft Authenticator, or 1Password), then enter the 6-digit code to verify.</p>
+    <div class="info-card" id="settings2faSetupCard" style="margin-bottom:14px;background:#faf7fd;">
+      <div class="fact-row">
+        <span class="fact-label">Manual Setup Key</span>
+        <code id="settings2faManualKey" style="font-size:13px;font-weight:700;word-break:break-all;color:var(--plum);">—</code>
+      </div>
+      <div class="fact-row">
+        <span class="fact-label">Account</span>
+        <span class="fact-value" id="settings2faAccountLabel">—</span>
+      </div>
+    </div>
+    <form class="account-form" id="settings2faVerifyForm">
+      <div class="form-field full">
+        <label for="settings2faCodeInput">6-Digit Verification Code</label>
+        <input id="settings2faCodeInput" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
+      </div>
+      <p class="save-notice is-error" id="settings2faNotice" aria-live="polite"></p>
+      <div class="form-actions">
+        <button type="button" class="btn-ghost" id="cancelSettings2faModal">Cancel</button>
+        <button type="submit" class="btn-plum" id="settings2faSubmitBtn">Verify &amp; Enable 2FA</button>
+      </div>
+    </form>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block js %}
@@ -121,6 +159,143 @@
       notice.classList.add('is-error');
     } finally {
       if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  // ---- Universal Two-Factor Authentication (TOTP Toggle) ----
+  const tfaToggle = document.getElementById('settings2faToggle');
+  const tfaStateLabel = document.getElementById('settings2faStateLabel');
+  const tfaModal = document.getElementById('settingsTwoFactorModal');
+  const close2faModal = document.getElementById('closeSettings2faModal');
+  const cancel2faModal = document.getElementById('cancelSettings2faModal');
+  const tfaSetupCard = document.getElementById('settings2faSetupCard');
+  const tfaManualKey = document.getElementById('settings2faManualKey');
+  const tfaAccountLabel = document.getElementById('settings2faAccountLabel');
+  const tfaVerifyForm = document.getElementById('settings2faVerifyForm');
+  const tfaCodeInput = document.getElementById('settings2faCodeInput');
+  const tfaNotice = document.getElementById('settings2faNotice');
+  const tfaPageNotice = document.getElementById('settings2faPageNotice');
+  const tfaSubmitBtn = document.getElementById('settings2faSubmitBtn');
+  const tfaModalTitle = document.getElementById('settings2faModalTitle');
+  const tfaModalDesc = document.getElementById('settings2faModalDesc');
+  let tfaEnabled = {{ 'true' if two_factor_enabled else 'false' }};
+  let tfaBusy = false;
+  let tfaMode = 'enable';
+
+  function syncToggleUI(enabled) {
+    tfaEnabled = Boolean(enabled);
+    if (tfaToggle) {
+      tfaToggle.checked = tfaEnabled;
+      tfaToggle.setAttribute('aria-checked', tfaEnabled ? 'true' : 'false');
+    }
+    if (tfaStateLabel) {
+      tfaStateLabel.textContent = tfaEnabled ? 'Enabled' : 'Not enabled';
+      tfaStateLabel.style.background = tfaEnabled ? '#e5f7ea' : '#f3ecfa';
+      tfaStateLabel.style.color = tfaEnabled ? '#1f6f4a' : 'var(--plum)';
+    }
+  }
+
+  function closeTfaDialog() {
+    tfaModal?.close();
+    syncToggleUI(tfaEnabled);
+  }
+  close2faModal?.addEventListener('click', closeTfaDialog);
+  cancel2faModal?.addEventListener('click', closeTfaDialog);
+  tfaModal?.addEventListener('cancel', () => syncToggleUI(tfaEnabled));
+  tfaModal?.addEventListener('click', (e) => {
+    if (e.target === tfaModal) closeTfaDialog();
+  });
+
+  tfaToggle?.addEventListener('change', async () => {
+    // Always hold visual state at confirmed backend value until verified/confirmed
+    tfaToggle.checked = tfaEnabled;
+    tfaToggle.setAttribute('aria-checked', tfaEnabled ? 'true' : 'false');
+    if (tfaBusy) return;
+
+    if (tfaPageNotice) {
+      tfaPageNotice.textContent = '';
+      tfaPageNotice.classList.remove('is-error');
+    }
+    if (tfaNotice) tfaNotice.textContent = '';
+
+    if (!tfaEnabled) {
+      tfaBusy = true;
+      tfaToggle.disabled = true;
+      try {
+        const headers = await window.solaceCsrfHeaders({ 'Content-Type': 'application/json' });
+        const res = await fetch('/api/auth/2fa/setup', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not start 2FA setup.');
+        tfaMode = 'enable';
+        tfaModalTitle.textContent = 'Set Up Two-Factor Authentication';
+        tfaModalDesc.textContent = 'Add this setup key to your authenticator app (Google Authenticator, Authy, Microsoft Authenticator, or 1Password), then enter the 6-digit code to verify.';
+        tfaManualKey.textContent = data.manual_key || '—';
+        tfaAccountLabel.textContent = data.account || '—';
+        tfaSetupCard.hidden = false;
+        tfaSubmitBtn.textContent = 'Verify & Enable 2FA';
+        tfaCodeInput.value = '';
+        tfaModal?.showModal();
+        tfaCodeInput?.focus();
+      } catch (err) {
+        syncToggleUI(false);
+        if (tfaPageNotice) {
+          tfaPageNotice.textContent = err.message || 'Could not start 2FA setup.';
+          tfaPageNotice.classList.add('is-error');
+        }
+      } finally {
+        tfaBusy = false;
+        tfaToggle.disabled = false;
+      }
+    } else {
+      tfaMode = 'disable';
+      tfaModalTitle.textContent = 'Disable Two-Factor Authentication';
+      tfaModalDesc.textContent = 'Enter your current 6-digit authenticator code to confirm disabling two-factor authentication.';
+      tfaSetupCard.hidden = true;
+      tfaSubmitBtn.textContent = 'Confirm & Disable 2FA';
+      tfaCodeInput.value = '';
+      tfaModal?.showModal();
+      tfaCodeInput?.focus();
+    }
+  });
+
+  tfaVerifyForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (tfaBusy) return;
+    if (tfaNotice) tfaNotice.textContent = '';
+    const code = (tfaCodeInput?.value || '').trim();
+    if (!/^\d{6}$/.test(code)) {
+      if (tfaNotice) tfaNotice.textContent = 'Enter a valid 6-digit authenticator code.';
+      return;
+    }
+    tfaBusy = true;
+    tfaSubmitBtn.disabled = true;
+    try {
+      const headers = await window.solaceCsrfHeaders({ 'Content-Type': 'application/json' });
+      const endpoint = tfaMode === 'disable' ? '/api/auth/2fa/disable' : '/api/auth/2fa/verify';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Verification failed.');
+      syncToggleUI(Boolean(data.enabled));
+      tfaModal?.close();
+      if (tfaPageNotice) {
+        tfaPageNotice.textContent = data.message || 'Two-factor authentication updated.';
+        tfaPageNotice.classList.remove('is-error');
+      }
+    } catch (err) {
+      syncToggleUI(tfaEnabled);
+      if (tfaNotice) tfaNotice.textContent = err.message || 'Verification failed.';
+    } finally {
+      tfaBusy = false;
+      tfaSubmitBtn.disabled = false;
     }
   });
 })();

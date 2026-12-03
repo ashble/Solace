@@ -1,0 +1,260 @@
+{% extends "sidebar.html" %}
+{% block title %}My Sessions{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/therapist-pages.css') }}">
+
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;">
+  <div>
+    <h1>My Sessions</h1>
+    <p class="sub">View your upcoming therapy sessions, join active video or chat rooms, and review session details</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a class="tbl-btn accept" href="/search-therapist">Book New Session</a>
+  </div>
+</div>
+
+<section class="stats-grid" aria-label="Session summary">
+  <article class="stat-card lav">
+    <span>Upcoming</span>
+    <strong>{{ upcoming_sessions|length }}</strong>
+  </article>
+  <article class="stat-card blue">
+    <span>Confirmed</span>
+    <strong>{{ upcoming_sessions|selectattr('status', 'equalto', 'Confirmed')|list|length }}</strong>
+  </article>
+  <article class="stat-card sage">
+    <span>Pending</span>
+    <strong>{{ upcoming_sessions|selectattr('status', 'equalto', 'Pending')|list|length }}</strong>
+  </article>
+  <article class="stat-card peach">
+    <span>Past / Closed</span>
+    <strong>{{ past_sessions|length }}</strong>
+  </article>
+</section>
+
+<section class="table-panel">
+  <div class="tab-bar" role="tablist" aria-label="Session categories">
+    <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="upcoming">
+      Upcoming <span class="tab-count">{{ upcoming_sessions|length }}</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="past">
+      Past &amp; Closed <span class="tab-count">{{ past_sessions|length }}</span>
+    </button>
+  </div>
+
+  <div class="tab-panel" id="tab-upcoming" role="tabpanel">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Therapist</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in upcoming_sessions %}
+          <tr>
+            <td><strong>{{ s.therapist_name }}</strong></td>
+            <td>{{ s.display_date }}</td>
+            <td>{{ s.time }} <span style="color:var(--muted);font-size:12px;">({{ s.duration_minutes }} mins)</span></td>
+            <td>{{ s.session_type }}</td>
+            <td><span class="status-pill status-{{ s.status|lower }}">{{ s.status }}</span></td>
+            <td>
+              <div class="session-actions-col">
+                <div class="action-group" style="flex-wrap:wrap;align-items:center;justify-content:flex-end;">
+                  {% if s.can_join_video %}
+                    <a class="tbl-btn accept" href="{{ s.video_url }}">Join Video</a>
+                  {% endif %}
+                  {% if s.can_open_chat %}
+                    <a class="tbl-btn chat" href="{{ s.chat_url }}">Open Chat</a>
+                  {% endif %}
+                  <button type="button" class="tbl-btn review"
+                    data-session='{{ s|tojson }}'
+                    onclick="openSessionDetails(this)">Details</button>
+                </div>
+                {% if not s.can_join_video and not s.can_open_chat and s.hint %}
+                  <div class="session-hint">{{ s.hint }}</div>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6" style="text-align:center;color:var(--muted);padding:28px 16px;">
+              You have no upcoming sessions yet. <a href="/search-therapist" style="color:var(--plum);font-weight:600;">Find a therapist</a> to book one.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="tab-past" role="tabpanel" hidden>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Therapist</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in past_sessions %}
+          <tr>
+            <td><strong>{{ s.therapist_name }}</strong></td>
+            <td>{{ s.display_date }}</td>
+            <td>{{ s.time }} <span style="color:var(--muted);font-size:12px;">({{ s.duration_minutes }} mins)</span></td>
+            <td>{{ s.session_type }}</td>
+            <td><span class="status-pill status-{{ s.status|lower }}">{{ s.status }}</span></td>
+            <td>
+              <button type="button" class="tbl-btn review"
+                data-session='{{ s|tojson }}'
+                onclick="openSessionDetails(this)">Details</button>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6" style="text-align:center;color:var(--muted);padding:28px 16px;">
+              No past or closed sessions.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<dialog class="review-dialog" id="sessionDetailsModal" aria-labelledby="sessionModalTitle">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+    <h2 id="sessionModalTitle" style="margin-bottom:0;">Session Details</h2>
+    <button type="button" class="tbl-btn review" id="closeSessionModal" aria-label="Close">×</button>
+  </div>
+  <div>
+    <div class="review-row"><span>Therapist</span><strong id="sdTherapist">—</strong></div>
+    <div class="review-row"><span>Date</span><strong id="sdDate">—</strong></div>
+    <div class="review-row"><span>Time</span><strong id="sdTime">—</strong></div>
+    <div class="review-row"><span>Session Type</span><strong id="sdType">—</strong></div>
+    <div class="review-row"><span>Status</span><strong id="sdStatus">—</strong></div>
+    <div class="review-row" id="sdNotesRow" hidden><span>Notes</span><strong id="sdNotes"></strong></div>
+  </div>
+  <p id="sdHint" style="margin-top:12px;font-size:12.5px;color:var(--muted);"></p>
+  <div class="review-actions" id="sdActions" style="flex-wrap:wrap;"></div>
+</dialog>
+{% endblock %}
+
+{% block js %}
+<script>
+(function () {
+  const tabs = document.querySelectorAll('.tab-btn[data-tab]');
+  const panels = {
+    upcoming: document.getElementById('tab-upcoming'),
+    past: document.getElementById('tab-past'),
+  };
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.tab;
+      tabs.forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      Object.entries(panels).forEach(([key, panel]) => {
+        if (!panel) return;
+        const show = key === target;
+        panel.hidden = !show;
+      });
+    });
+  });
+
+  const modal = document.getElementById('sessionDetailsModal');
+  const closeBtn = document.getElementById('closeSessionModal');
+  closeBtn?.addEventListener('click', () => modal?.close());
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) modal.close();
+  });
+
+  window.openSessionDetails = function (btn) {
+    let s = null;
+    try { s = JSON.parse(btn.dataset.session || '{}'); } catch (_) {}
+    if (!s || !modal) return;
+    document.getElementById('sdTherapist').textContent = s.therapist_name || '—';
+    document.getElementById('sdDate').textContent = s.display_date || '—';
+    document.getElementById('sdTime').textContent = (s.time || '—') + (s.duration_minutes ? ` (${s.duration_minutes} mins)` : '');
+    document.getElementById('sdType').textContent = s.session_type || '—';
+    document.getElementById('sdStatus').textContent = s.status || '—';
+    const notesRow = document.getElementById('sdNotesRow');
+    const notesEl = document.getElementById('sdNotes');
+    if (s.notes) {
+      notesEl.textContent = s.notes;
+      notesRow.hidden = false;
+    } else {
+      notesRow.hidden = true;
+    }
+    document.getElementById('sdHint').textContent = s.hint || '';
+
+    const actions = document.getElementById('sdActions');
+    actions.textContent = '';
+    if (s.can_join_video && s.video_url) {
+      const a = document.createElement('a');
+      a.className = 'tbl-btn accept';
+      a.href = s.video_url;
+      a.textContent = 'Join Video';
+      actions.appendChild(a);
+    }
+    if (s.can_open_chat && s.chat_url) {
+      const a = document.createElement('a');
+      a.className = 'tbl-btn chat';
+      a.href = s.chat_url;
+      a.textContent = 'Open Chat';
+      actions.appendChild(a);
+    }
+    if (s.can_cancel) {
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'tbl-btn decline';
+      cancelBtn.textContent = 'Cancel Session';
+      cancelBtn.addEventListener('click', async () => {
+        cancelBtn.disabled = true;
+        try {
+          const headers = await window.solaceCsrfHeaders({ 'Content-Type': 'application/json' });
+          const res = await fetch(`/api/bookings/${encodeURIComponent(s.id)}/status`, {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers,
+            body: JSON.stringify({ status: 'Cancelled' }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || 'Could not cancel session.');
+          }
+          window.location.reload();
+        } catch (err) {
+          document.getElementById('sdHint').textContent = err.message;
+          cancelBtn.disabled = false;
+        }
+      });
+      actions.appendChild(cancelBtn);
+    }
+    const closeAction = document.createElement('button');
+    closeAction.type = 'button';
+    closeAction.className = 'tbl-btn review';
+    closeAction.textContent = 'Close';
+    closeAction.addEventListener('click', () => modal.close());
+    actions.appendChild(closeAction);
+
+    modal.showModal();
+  };
+})();
+</script>
+{% endblock %}

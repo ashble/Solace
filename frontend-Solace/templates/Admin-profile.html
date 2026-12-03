@@ -49,8 +49,15 @@
         <span class="fact-value">{{ profile.access_level }}</span>
       </div>
       <div class="fact-row">
-        <span class="fact-label">Security Status</span>
-        <span class="fact-value">{{ profile.security_status }}</span>
+        <span class="fact-label">Two-Factor Authentication</span>
+        <span class="fact-value" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
+          <span id="admin2faStateLabel">{{ 'Enabled' if two_factor_enabled else 'Not enabled' }}</span>
+          {% if two_factor_enabled %}
+            <button type="button" class="btn-ghost" id="disable2faBtn" style="padding:6px 12px;font-size:12px;">Disable 2FA</button>
+          {% else %}
+            <button type="button" class="btn-plum" id="enable2faBtn" style="padding:6px 12px;font-size:12px;">Enable 2FA</button>
+          {% endif %}
+        </span>
       </div>
     </div>
   </div>
@@ -83,11 +90,6 @@
       <input id="profileDept" type="text" value="{{ profile.department }}" readonly disabled>
     </div>
 
-    <div class="form-field">
-      <label for="profileSecurity">Security Status</label>
-      <input id="profileSecurity" type="text" name="security_status" value="{{ profile.security_status }}">
-    </div>
-
     <div class="form-field full">
       <label for="profileBio">Bio</label>
       <textarea id="profileBio" name="bio">{{ profile.bio }}</textarea>
@@ -99,6 +101,37 @@
       <button type="submit" class="btn-plum">Save Changes</button>
     </div>
   </form>
+</dialog>
+
+<dialog class="profile-dialog" id="twoFactorModal" aria-labelledby="twoFactorTitle">
+  <div class="dialog-head">
+    <h2 id="twoFactorTitle">Set Up Two-Factor Authentication</h2>
+    <button type="button" class="dialog-close" id="close2faModal" aria-label="Close">×</button>
+  </div>
+  <div id="twoFactorSetupBody">
+    <p class="sub" style="margin-bottom:14px;">Add this setup key to your authenticator app (Google Authenticator, Authy, Microsoft Authenticator, or 1Password), then enter the 6-digit code to verify.</p>
+    <div class="info-card" style="margin-bottom:14px;background:#faf7fd;">
+      <div class="fact-row">
+        <span class="fact-label">Manual Setup Key</span>
+        <code id="tfaManualKey" style="font-size:13px;font-weight:700;word-break:break-all;color:var(--plum);">—</code>
+      </div>
+      <div class="fact-row">
+        <span class="fact-label">Account</span>
+        <span class="fact-value" id="tfaAccountLabel">—</span>
+      </div>
+    </div>
+    <form class="account-form" id="twoFactorVerifyForm">
+      <div class="form-field full">
+        <label for="tfaCodeInput">6-Digit Verification Code</label>
+        <input id="tfaCodeInput" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
+      </div>
+      <p class="save-notice is-error" id="tfaNotice" aria-live="polite"></p>
+      <div class="form-actions">
+        <button type="button" class="btn-ghost" id="cancel2faModal">Cancel</button>
+        <button type="submit" class="btn-plum" id="verify2faSubmitBtn">Verify &amp; Enable 2FA</button>
+      </div>
+    </form>
+  </div>
 </dialog>
 {% endblock %}
 
@@ -144,6 +177,105 @@
       editorNotice.textContent = err.message || 'Could not save changes.';
     } finally {
       if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  // ---- Admin Two-Factor Authentication (TOTP) ----
+  const enable2faBtn = document.getElementById('enable2faBtn');
+  const disable2faBtn = document.getElementById('disable2faBtn');
+  const tfaModal = document.getElementById('twoFactorModal');
+  const close2faModal = document.getElementById('close2faModal');
+  const cancel2faModal = document.getElementById('cancel2faModal');
+  const tfaManualKey = document.getElementById('tfaManualKey');
+  const tfaAccountLabel = document.getElementById('tfaAccountLabel');
+  const tfaVerifyForm = document.getElementById('twoFactorVerifyForm');
+  const tfaCodeInput = document.getElementById('tfaCodeInput');
+  const tfaNotice = document.getElementById('tfaNotice');
+  const verify2faSubmitBtn = document.getElementById('verify2faSubmitBtn');
+  let tfaMode = 'enable';
+
+  function closeTfaDialog() {
+    tfaModal?.close();
+  }
+  close2faModal?.addEventListener('click', closeTfaDialog);
+  cancel2faModal?.addEventListener('click', closeTfaDialog);
+  tfaModal?.addEventListener('click', (e) => {
+    if (e.target === tfaModal) closeTfaDialog();
+  });
+
+  enable2faBtn?.addEventListener('click', async () => {
+    if (savedNotice) savedNotice.textContent = '';
+    if (tfaNotice) tfaNotice.textContent = '';
+    enable2faBtn.disabled = true;
+    try {
+      const headers = await window.solaceCsrfHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/2fa/setup', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not start 2FA setup.');
+      tfaMode = 'enable';
+      document.getElementById('twoFactorTitle').textContent = 'Set Up Two-Factor Authentication';
+      tfaManualKey.textContent = data.manual_key || '—';
+      tfaAccountLabel.textContent = data.account || '—';
+      tfaManualKey.closest('.info-card').hidden = false;
+      verify2faSubmitBtn.textContent = 'Verify & Enable 2FA';
+      tfaCodeInput.value = '';
+      tfaModal?.showModal();
+      tfaCodeInput?.focus();
+    } catch (err) {
+      if (savedNotice) {
+        savedNotice.textContent = err.message || 'Could not start 2FA setup.';
+        savedNotice.classList.add('is-error');
+      }
+    } finally {
+      enable2faBtn.disabled = false;
+    }
+  });
+
+  disable2faBtn?.addEventListener('click', () => {
+    tfaMode = 'disable';
+    if (tfaNotice) tfaNotice.textContent = '';
+    document.getElementById('twoFactorTitle').textContent = 'Disable Two-Factor Authentication';
+    tfaManualKey.closest('.info-card').hidden = true;
+    verify2faSubmitBtn.textContent = 'Confirm & Disable 2FA';
+    tfaCodeInput.value = '';
+    tfaModal?.showModal();
+    tfaCodeInput?.focus();
+  });
+
+  tfaVerifyForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (tfaNotice) tfaNotice.textContent = '';
+    const code = (tfaCodeInput?.value || '').trim();
+    if (!/^\d{6}$/.test(code)) {
+      if (tfaNotice) tfaNotice.textContent = 'Enter a valid 6-digit authenticator code.';
+      return;
+    }
+    verify2faSubmitBtn.disabled = true;
+    try {
+      const headers = await window.solaceCsrfHeaders({ 'Content-Type': 'application/json' });
+      const endpoint = tfaMode === 'disable' ? '/api/admin/2fa/disable' : '/api/admin/2fa/verify';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Verification failed.');
+      tfaModal?.close();
+      if (savedNotice) {
+        savedNotice.classList.remove('is-error');
+        savedNotice.textContent = data.message || 'Two-factor authentication updated.';
+      }
+      window.setTimeout(() => window.location.reload(), 400);
+    } catch (err) {
+      if (tfaNotice) tfaNotice.textContent = err.message || 'Verification failed.';
+    } finally {
+      verify2faSubmitBtn.disabled = false;
     }
   });
 })();
