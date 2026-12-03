@@ -411,3 +411,117 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* From / To time-range dropdowns & duration pill */
+.time-range-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.time-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.time-range-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.time-range-meta {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f9f6fc;
+  border: 1px solid var(--lav);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--plum);
+}
+
+.time-range-duration {
+  font-weight: 700;
+}
+
+.time-range-notice {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.time-range-notice.is-error {
+  color: #a6344b;
+  font-weight: 500;
+}
+
+/* Client Schedule floating modal */
+.schedule-modal {
+  border: 1px solid var(--lav);
+  border-radius: 18px;
+  padding: 22px 24px;
+  width: min(920px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  margin: auto;
+  background: var(--cream);
+  color: var(--plum);
+  box-shadow: 0 24px 52px rgba(45, 29, 66, 0.28);
+}
+
+.schedule-modal::backdrop {
+  background: rgba(45, 29, 66, 0.45);
+}
+
+.schedule-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.schedule-modal-head h2 {
+  font-family: "Playfair Display", serif;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--plum);
+}
+
+.schedule-modal-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--lav);
+  background: #fff;
+  color: var(--plum);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.schedule-modal-close:hover {
+  background: #f3ecfa;
+}
+
+.schedule-modal-picker {
+  margin-top: 0;
+}
+
+@media (max-width: 780px) {
+  .schedule-modal {
+    padding: 16px;
+    width: 96vw;
+  }
+  .schedule-modal-picker,
+  .time-range-grid {
+    grid-template-columns: 1fr;
+  }
+}

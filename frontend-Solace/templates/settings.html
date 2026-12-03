@@ -16,7 +16,7 @@
 
     <div class="form-field">
       <label for="settingsEmail">Account Email</label>
-      <input id="settingsEmail" type="email" value="{{ profile.email }}" disabled>
+      <input id="settingsEmail" type="email" name="email" value="{{ profile.email }}" required>
     </div>
 
     {% if role == 'client' %}
@@ -60,17 +60,18 @@
     </div>
 
     <div class="form-field">
-      <label for="settingsFormat">Session Format</label>
-      <select id="settingsFormat" name="session_format">
-        <option value="Online and in person" {{ 'selected' if profile.session_format == 'Online and in person' }}>Online and in person</option>
-        <option value="Online only" {{ 'selected' if profile.session_format == 'Online only' }}>Online only</option>
-        <option value="In person only" {{ 'selected' if profile.session_format == 'In person only' }}>In person only</option>
+      <label for="settingsFormat">Service Modality</label>
+      {% set current_modality = profile.session_format if profile.session_format in ['Chat and Video', 'Video only', 'Chat only'] else 'Chat and Video' %}
+      <select id="settingsFormat" name="session_format" class="solace-select">
+        <option value="Chat and Video" {{ 'selected' if current_modality == 'Chat and Video' }}>Chat and Video</option>
+        <option value="Video only" {{ 'selected' if current_modality == 'Video only' }}>Video only</option>
+        <option value="Chat only" {{ 'selected' if current_modality == 'Chat only' }}>Chat only</option>
       </select>
     </div>
     {% else %}
     <div class="form-field">
-      <label for="settingsDepartment">Department</label>
-      <input id="settingsDepartment" type="text" name="department" value="{{ profile.department }}">
+      <label for="settingsDepartment">Department (Read-Only)</label>
+      <input id="settingsDepartment" type="text" value="{{ profile.department }}" readonly disabled>
     </div>
 
     <div class="form-field">

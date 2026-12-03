@@ -129,51 +129,63 @@ def create_booking():
         return jsonify(error="This therapist only offers online Chat or Video Call sessions."), 400
 
     scheduled_local = requested_time.astimezone(MANILA_TIME)
-    if not TherapistAvailability.query.filter_by(therapist_id=therapist.id).first():
-        return jsonify(error="This therapist has not published availability yet."), 409
-    if not _fits_therapist_availability(therapist.id, requested_time, duration):
-        return jsonify(error="The requested time is outside the therapist's published availability."), 409
-
     requested_end = requested_time + timedelta(minutes=duration)
-    existing_items = Appointment.query.filter(
-        or_(Appointment.client_id == user.id, Appointment.therapist_id == therapist.id),
-        db.func.lower(Appointment.status).in_(["pending", "confirmed"]),
-    ).all()
-    for existing in existing_items:
-        try:
-            existing_start = appointment_start_utc(existing)
-        except (TypeError, ValueError):
-            continue
-        existing_end = existing_start + timedelta(minutes=existing.duration_minutes or 50)
-        if requested_time < existing_end and requested_end > existing_start:
-            if existing.therapist_id == therapist.id:
-                return jsonify(error="The therapist already has an appointment during that time. Choose another time."), 409
-            return jsonify(error="You already have an appointment during that time. Choose another time."), 409
 
-    item = Appointment(
-        client_id=user.id, therapist_id=therapist.id, client_name=user.name,
-        therapist_name=therapist.name, client_email=user.email,
-        date=scheduled_local.date().isoformat(), time=scheduled_local.strftime("%I:%M %p").lstrip("0"),
-        scheduled_at=requested_time.isoformat(), duration_minutes=duration, status="Pending",
-        session_type=session_type,
-        notes=str(payload.get("notes", ""))[:2000],
-    )
-    db.session.add(item)
-    db.session.flush()
-    session_conv = Conversation.query.filter_by(client_id=user.id, therapist_id=therapist.id).first()
-    if session_conv:
-        session_conv.conversation_type = "session"
-        session_conv.appointment_id = item.id
-    else:
-        db.session.add(
-            Conversation(
-                client_id=user.id,
-                therapist_id=therapist.id,
-                conversation_type="session",
-                appointment_id=item.id,
-            )
+    # Serialize concurrent booking attempts in SQLite so two simultaneous requests
+    # cannot both pass the overlap check and insert conflicting appointments.
+    if db.engine.dialect.name == "sqlite":
+        db.session.commit()
+        db.session.execute(db.text("BEGIN IMMEDIATE"))
+
+    try:
+        if not TherapistAvailability.query.filter_by(therapist_id=therapist.id).first():
+            db.session.rollback()
+            return jsonify(error="This time is no longer available. Please select another time."), 409
+        if not _fits_therapist_availability(therapist.id, requested_time, duration):
+            db.session.rollback()
+            return jsonify(error="This time is no longer available. Please select another time."), 409
+
+        existing_items = Appointment.query.filter(
+            or_(Appointment.client_id == user.id, Appointment.therapist_id == therapist.id),
+            db.func.lower(Appointment.status).in_(["pending", "confirmed"]),
+        ).all()
+        for existing in existing_items:
+            try:
+                existing_start = appointment_start_utc(existing)
+            except (TypeError, ValueError):
+                continue
+            existing_end = existing_start + timedelta(minutes=existing.duration_minutes or 50)
+            if requested_time < existing_end and requested_end > existing_start:
+                db.session.rollback()
+                return jsonify(error="This time is no longer available. Please select another time."), 409
+
+        item = Appointment(
+            client_id=user.id, therapist_id=therapist.id, client_name=user.name,
+            therapist_name=therapist.name, client_email=user.email,
+            date=scheduled_local.date().isoformat(), time=scheduled_local.strftime("%I:%M %p").lstrip("0"),
+            scheduled_at=requested_time.isoformat(), duration_minutes=duration, status="Pending",
+            session_type=session_type,
+            notes=str(payload.get("notes", ""))[:2000],
         )
-    db.session.commit()
+        db.session.add(item)
+        db.session.flush()
+        session_conv = Conversation.query.filter_by(client_id=user.id, therapist_id=therapist.id).first()
+        if session_conv:
+            session_conv.conversation_type = "session"
+            session_conv.appointment_id = item.id
+        else:
+            db.session.add(
+                Conversation(
+                    client_id=user.id,
+                    therapist_id=therapist.id,
+                    conversation_type="session",
+                    appointment_id=item.id,
+                )
+            )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     return jsonify(booking=serialize(item)), 201
 
 

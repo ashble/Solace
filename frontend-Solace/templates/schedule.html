@@ -48,10 +48,27 @@
     </div>
   </section>
 
-  <!-- Time slots -->
+  <!-- Time range (From / To in 15-min intervals) -->
   <section class="panel time-card">
     <h2 class="card-title time-card-title">Select Time:</h2>
-    <div class="time-slots" id="timeSlotsContainer"></div>
+
+    <div class="time-range-grid">
+      <div class="time-range-field">
+        <label for="fromTimeSelect">From</label>
+        <select id="fromTimeSelect" class="solace-select" aria-label="From time"></select>
+      </div>
+      <div class="time-range-field">
+        <label for="toTimeSelect">To</label>
+        <select id="toTimeSelect" class="solace-select" aria-label="To time"></select>
+      </div>
+    </div>
+
+    <div class="time-range-meta">
+      <span id="timeRangeSummaryText">Select a date and time</span>
+      <span class="time-range-duration" id="timeRangeDurationText">—</span>
+    </div>
+
+    <p class="time-range-notice" id="timeRangeNotice" role="status" aria-live="polite"></p>
 
     <div class="session-type-section">
       <div class="session-type-header">
@@ -217,28 +234,13 @@
 {% endblock %}
 
 {% block js %}
-
-<!-- Schedule page script: calendar, time slots and appointment popups -->
+<script src="{{ url_for('static', filename='js/client-schedule-picker.js') }}"></script>
+<!-- Schedule page script: calendar, From/To 15-min dropdowns and appointment popups -->
 <script>
 (function () {
   'use strict';
 
-  /* =========================================================
-     1. SETTINGS
-     ========================================================= */
-
-  // Edit this array to change the available appointment times.
-  var AVAILABLE_TIMES = [
-    '9:00 AM',
-    '10:00 AM',
-    '11:00 AM',
-    '1:00 PM',
-    '2:00 PM',
-    '3:00 PM',
-    '4:00 PM',
-    '5:00 PM'
-  ];
-
+  var P = window.SolaceSchedulePicker;
   var THERAPIST_ID = {{ (therapist.user_id if therapist else None) | tojson }};
   var THERAPIST_NAME = {{ (therapist.user.name if therapist and therapist.user else 'Available Therapist') | tojson }};
   var ALLOWED_SESSION_TYPES = {{ allowed_session_types | tojson }};
@@ -249,12 +251,13 @@
 
   var today = startOfDay(new Date());
   var DEFAULT_DATE = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  var DEFAULT_TIME = '10:00 AM';
   var DASHBOARD_URL = '/client';
-  var bookedTimes = new Set();
   var monthBlockedDates = new Set();
   var availableWeekdays = null;
   var monthCalendarLoaded = false;
+  var freeIntervals = [];
+  var selectedFrom = null;
+  var selectedTo = null;
 
   async function fetchMonthCalendar(year, monthIndex) {
     if (!THERAPIST_ID) return;
@@ -285,7 +288,6 @@
   }
 
   var selectedDate = DEFAULT_DATE;
-  var selectedTime = DEFAULT_TIME;
   var selectedSessionType = (ALLOWED_SESSION_TYPES && ALLOWED_SESSION_TYPES.length)
     ? ALLOWED_SESSION_TYPES[0]
     : 'Video Call';
@@ -293,71 +295,66 @@
   var viewMonth = selectedDate.getMonth();
 
   function toIsoDate(date) {
-    var y = date.getFullYear();
-    var m = String(date.getMonth() + 1).padStart(2, '0');
-    var d = String(date.getDate()).padStart(2, '0');
-    return y + '-' + m + '-' + d;
+    return P.toIsoDate(date);
   }
 
-  function toIsoDateTime(date, timeStr) {
-    var match = String(timeStr || '').match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-    if (!match) return null;
-    var hours = parseInt(match[1], 10);
-    var minutes = match[2];
-    var meridiem = match[3].toUpperCase();
-    if (meridiem === 'PM' && hours !== 12) hours += 12;
-    if (meridiem === 'AM' && hours === 12) hours = 0;
-    return toIsoDate(date) + 'T' + String(hours).padStart(2, '0') + ':' + minutes + ':00';
+  function setTimeNotice(msg, isError) {
+    var el = $('timeRangeNotice');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('is-error', Boolean(isError));
   }
 
-  async function csrfHeaders(extra) {
-    var res = await fetch('/api/csrf', { credentials: 'same-origin' });
-    var data = await res.json();
-    if (!res.ok || !data.csrf_token) {
-      throw new Error('Could not prepare a secure request.');
-    }
-    return Object.assign({}, extra || {}, { 'X-CSRF-Token': data.csrf_token });
-  }
-
-  function formatSlotIsoToLabel(isoStr) {
-    var m = String(isoStr || '').match(/T(\d{2}):(\d{2})/);
-    if (!m) return null;
-    var h = parseInt(m[1], 10);
-    var min = m[2];
-    var mer = h >= 12 ? 'PM' : 'AM';
-    var h12 = h % 12 === 0 ? 12 : h % 12;
-    return h12 + ':' + min + ' ' + mer;
+  function refreshToOptions(preferredTo) {
+    var toOptions = P.buildToOptions(freeIntervals, selectedFrom);
+    var defaultTo = preferredTo || (selectedFrom !== null ? selectedFrom + 60 : null);
+    var hasDefault = toOptions.some(function (o) { return o.value === defaultTo; });
+    selectedTo = P.populateSelect($('toTimeSelect'), toOptions, hasDefault ? defaultTo : null);
+    updateSummary();
   }
 
   async function fetchAvailability(dateObj) {
-    bookedTimes = new Set();
     if (!THERAPIST_ID) {
-      AVAILABLE_TIMES = [];
-      selectedTime = '';
-      renderTimeSlots();
+      freeIntervals = [];
+      selectedFrom = null;
+      selectedTo = null;
+      P.populateSelect($('fromTimeSelect'), [], null);
+      P.populateSelect($('toTimeSelect'), [], null);
       updateSummary();
       return;
     }
+    var availData = null;
     try {
       var res = await fetch(
         '/api/therapists/' + encodeURIComponent(THERAPIST_ID) + '/availability?date=' + encodeURIComponent(toIsoDate(dateObj)),
         { credentials: 'same-origin' }
       );
       if (res.ok) {
-        var data = await res.json();
-        AVAILABLE_TIMES = (data.slots || []).map(formatSlotIsoToLabel).filter(Boolean);
-      } else {
-        AVAILABLE_TIMES = [];
+        availData = await res.json();
       }
     } catch (err) {
       console.error('Availability check failed:', err);
-      AVAILABLE_TIMES = [];
     }
-    if (!AVAILABLE_TIMES.includes(selectedTime)) {
-      selectedTime = AVAILABLE_TIMES[0] || '';
+    freeIntervals = P.computeFreeIntervals(availData, toIsoDate(dateObj));
+    var fromOptions = P.buildFromOptions(freeIntervals);
+    if (!fromOptions.length) {
+      selectedFrom = null;
+      selectedTo = null;
+      P.populateSelect($('fromTimeSelect'), [], null);
+      P.populateSelect($('toTimeSelect'), [], null);
+      if (availData && availData.is_blocked_date) {
+        setTimeNotice('This date is marked unavailable by the therapist.', false);
+      } else if (availData && !availData.availability_configured) {
+        setTimeNotice('This therapist has not configured weekly availability yet.', false);
+      } else {
+        setTimeNotice('No available time slots on this date.', false);
+      }
+      updateSummary();
+      return;
     }
-    renderTimeSlots();
-    updateSummary();
+    setTimeNotice('', false);
+    selectedFrom = P.populateSelect($('fromTimeSelect'), fromOptions, selectedFrom);
+    refreshToOptions(null);
   }
 
   function formatMonth(year, month) {
@@ -455,60 +452,37 @@
   }
 
   /* =========================================================
-     4. TIME SLOTS
-     ========================================================= */
-
-  function renderTimeSlots() {
-    var container = $('timeSlotsContainer');
-    container.textContent = '';
-
-    if (!AVAILABLE_TIMES.length) {
-      var emptyMsg = document.createElement('p');
-      emptyMsg.style.cssText = 'grid-column: 1 / -1; color: var(--muted); font-size: 13px; padding: 12px 0;';
-      emptyMsg.textContent = 'No available time slots on this date.';
-      container.appendChild(emptyMsg);
-    }
-
-    AVAILABLE_TIMES.forEach(function (time) {
-      var button = document.createElement('button');
-      var isBooked = bookedTimes.has(time);
-
-      button.type = 'button';
-      button.className = 'time-slot' +
-        (!isBooked && time === selectedTime ? ' is-selected' : '');
-
-      button.textContent = time;
-      button.disabled = isBooked;
-      button.setAttribute('data-time', time);
-      button.setAttribute(
-        'aria-pressed',
-        !isBooked && time === selectedTime ? 'true' : 'false'
-      );
-
-      container.appendChild(button);
-    });
-
-    if ($('openRequestModalBtn')) {
-      $('openRequestModalBtn').disabled = !THERAPIST_ID || !selectedTime;
-    }
-  }
-
-  /* =========================================================
-     5. BOOKING SUMMARY
+     4. BOOKING SUMMARY
      ========================================================= */
 
   function updateSummary() {
     var dateText = formatDate(selectedDate);
+    var hasRange = selectedFrom !== null && selectedTo !== null && selectedTo > selectedFrom;
+    var timeText = hasRange
+      ? (P.minutesToLabel(selectedFrom) + ' – ' + P.minutesToLabel(selectedTo) + ' (' + P.formatDuration(selectedTo - selectedFrom) + ')')
+      : 'No time selected';
+
+    if ($('timeRangeSummaryText')) {
+      $('timeRangeSummaryText').textContent = hasRange
+        ? (P.minutesToLabel(selectedFrom) + ' – ' + P.minutesToLabel(selectedTo))
+        : 'No available time selected';
+    }
+    if ($('timeRangeDurationText')) {
+      $('timeRangeDurationText').textContent = hasRange ? P.formatDuration(selectedTo - selectedFrom) : '—';
+    }
+    if ($('openRequestModalBtn')) {
+      $('openRequestModalBtn').disabled = !THERAPIST_ID || !hasRange;
+    }
 
     $('summaryDateLabel').textContent = dateText;
-    $('summaryTimeLabel').textContent = selectedTime;
+    $('summaryTimeLabel').textContent = timeText;
     if ($('summarySessionTypeLabel')) {
       $('summarySessionTypeLabel').textContent = selectedSessionType;
     }
 
     // Keep the popup details synchronized with the selections.
     $('modalDateLabel').textContent = dateText;
-    $('modalTimeLabel').textContent = selectedTime;
+    $('modalTimeLabel').textContent = timeText;
     if ($('modalSessionTypeLabel')) {
       $('modalSessionTypeLabel').textContent = selectedSessionType;
     }
@@ -541,14 +515,15 @@
 
     // Confirm request and submit to backend.
     $('confirmRequestBtn').addEventListener('click', async function () {
-      if (!THERAPIST_ID || !selectedTime) return;
-      var scheduledAt = toIsoDateTime(selectedDate, selectedTime);
+      if (!THERAPIST_ID || selectedFrom === null || selectedTo === null || selectedTo <= selectedFrom) return;
+      var duration = selectedTo - selectedFrom;
+      var scheduledAt = P.minutesToIsoDateTime(selectedDate, selectedFrom);
       if (!scheduledAt) return;
 
       var btn = $('confirmRequestBtn');
       btn.disabled = true;
       try {
-        var headers = await csrfHeaders({ 'Content-Type': 'application/json' });
+        var headers = await P.csrfHeaders({ 'Content-Type': 'application/json' });
         var res = await fetch('/api/bookings', {
           method: 'POST',
           credentials: 'same-origin',
@@ -556,14 +531,14 @@
           body: JSON.stringify({
             therapist_id: THERAPIST_ID,
             scheduled_at: scheduledAt,
-            duration_minutes: 50,
+            duration_minutes: duration,
             session_type: selectedSessionType
           })
         });
         var data = await res.json();
         if (!res.ok) {
-          alert(data.error || 'Could not submit appointment request.');
           closeModal('requestModal');
+          setTimeNotice(data.error || 'Could not submit appointment request.', true);
           await fetchAvailability(selectedDate);
           return;
         }
@@ -574,12 +549,12 @@
         document.dispatchEvent(new CustomEvent('appointment:requested', {
           detail: {
             date: formatDate(selectedDate),
-            time: selectedTime,
+            time: P.minutesToLabel(selectedFrom) + ' – ' + P.minutesToLabel(selectedTo),
             therapist: THERAPIST_NAME
           }
         }));
       } catch (err) {
-        alert(err.message || 'Could not submit appointment request.');
+        setTimeNotice(err.message || 'Could not submit appointment request.', true);
       } finally {
         btn.disabled = false;
       }
@@ -613,9 +588,9 @@
      ========================================================= */
 
   function start() {
+    if (window.initSolaceDropdowns) window.initSolaceDropdowns(document);
     renderCalendar();
     fetchMonthCalendar(viewYear, viewMonth);
-    renderTimeSlots();
     updateSummary();
 
     // Calendar navigation.
@@ -638,21 +613,24 @@
         viewMonth,
         Number(button.getAttribute('data-day'))
       );
+      selectedFrom = null;
+      selectedTo = null;
 
       renderCalendar();
       updateSummary();
       fetchAvailability(selectedDate);
     });
 
-    // Select a time slot.
-    $('timeSlotsContainer').addEventListener('click', function (event) {
-      var button = event.target.closest('.time-slot');
+    // From / To dropdown changes.
+    $('fromTimeSelect').addEventListener('change', function () {
+      var val = parseInt($('fromTimeSelect').value, 10);
+      selectedFrom = isNaN(val) ? null : val;
+      refreshToOptions(null);
+    });
 
-      if (!button || button.disabled) return;
-
-      selectedTime = button.getAttribute('data-time');
-
-      renderTimeSlots();
+    $('toTimeSelect').addEventListener('change', function () {
+      var val = parseInt($('toTimeSelect').value, 10);
+      selectedTo = isNaN(val) ? null : val;
       updateSummary();
     });
 

@@ -201,7 +201,7 @@ PROFILE_DEFAULTS = {
         "certifications": "Licensed professional",
         "availability": "Online and in person",
         "license": "",
-        "session_format": "Online and in person",
+        "session_format": "Chat and Video",
     },
     "admin": {
         "name": "Solace Administrator",
@@ -233,6 +233,15 @@ def saved_profile(role, user_id=None):
     return {**PROFILE_DEFAULTS[role], **saved_data}
 
 
+def _is_verified_therapist(user_record):
+    if not user_record or user_record.role != "therapist":
+        return False
+    if user_record.status == "active":
+        return True
+    from models import TherapistVerification
+    return TherapistVerification.query.filter_by(user_id=user_record.id, status="approved").first() is not None
+
+
 @app.route("/profile")
 def profile_page():
     user_record = current_user()
@@ -258,6 +267,7 @@ def profile_page():
         active_page="profile",
         active_tab="profile",
         profile=profile,
+        is_verified_therapist=_is_verified_therapist(user_record),
         user=user,
     )
 
@@ -286,9 +296,13 @@ def settings_page():
     )
 
 
+ALLOWED_THERAPIST_MODALITIES = {"Chat and Video", "Video only", "Chat only"}
+
+
 @app.route("/api/profile/<role>", methods=["PUT"])
 @csrf_required
 def update_profile(role):
+    import re
     if role not in PROFILE_DEFAULTS:
         return jsonify(error="Unknown profile role."), 404
     user_record = current_user()
@@ -298,7 +312,50 @@ def update_profile(role):
         return jsonify(error="You can only update your own profile."), 403
     payload = request.get_json(silent=True) or {}
     profile = saved_profile(role, user_record.id)
-    profile.update({k: v for k, v in payload.items() if k in PROFILE_DEFAULTS[role] and k not in {"email"}})
+
+    # Task 4: Admin department is read-only in ordinary profile editing.
+    if role == "admin" and "department" in payload:
+        submitted_dept = str(payload.get("department") or "").strip()
+        current_dept = str(profile.get("department") or "").strip()
+        if submitted_dept != current_dept:
+            return jsonify(error="Department cannot be modified from profile settings."), 403
+
+    # Task 6A: Verified therapists cannot modify approved qualifications.
+    if role == "therapist" and _is_verified_therapist(user_record):
+        for qual_field in ("education", "certifications", "license"):
+            if qual_field in payload:
+                submitted_val = str(payload.get(qual_field) or "").strip()
+                current_val = str(profile.get(qual_field) or "").strip()
+                if submitted_val != current_val:
+                    return jsonify(error="Approved qualifications cannot be modified after verification."), 403
+
+    # Task 6B: Validate service modality against allowed options.
+    if role == "therapist" and "session_format" in payload:
+        modality = str(payload.get("session_format") or "").strip()
+        if modality not in ALLOWED_THERAPIST_MODALITIES:
+            return jsonify(error="Service modality must be Chat and Video, Video only, or Chat only."), 400
+
+    # Task 3: Validate and update account email for all roles.
+    if "email" in payload:
+        new_email = str(payload.get("email") or "").strip().lower()
+        if not new_email or len(new_email) > 120 or not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", new_email):
+            return jsonify(error="Enter a valid email address."), 400
+        existing_email_user = User.query.filter(
+            db.func.lower(User.email) == new_email,
+            User.id != user_record.id,
+        ).first()
+        if existing_email_user:
+            return jsonify(error="An account with this email already exists."), 409
+        user_record.email = new_email
+        profile["email"] = new_email
+
+    excluded_keys = {"email"}
+    if role == "admin":
+        excluded_keys.add("department")
+    if role == "therapist" and _is_verified_therapist(user_record):
+        excluded_keys.update({"education", "certifications", "license"})
+
+    profile.update({k: v for k, v in payload.items() if k in PROFILE_DEFAULTS[role] and k not in excluded_keys})
     updated_name = str(payload.get("name", "")).strip()
     if updated_name:
         user_record.name = updated_name[:120]

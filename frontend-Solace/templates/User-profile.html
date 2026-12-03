@@ -67,6 +67,11 @@
     </div>
 
     <div class="form-field">
+      <label for="profileEmail">Account Email</label>
+      <input id="profileEmail" type="email" name="email" value="{{ profile.email }}" required>
+    </div>
+
+    <div class="form-field">
       <label for="profileType">Profile Type</label>
       <select id="profileType" name="profile_type">
         <option value="Anonymous Profile" {{ 'selected' if profile.profile_type == 'Anonymous Profile' }}>Anonymous Profile</option>

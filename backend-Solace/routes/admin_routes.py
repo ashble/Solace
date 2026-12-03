@@ -48,17 +48,18 @@ def admin_user_management():
     role_names = {"client": "Client", "therapist": "Therapist", "admin": "Administrator"}
     users = []
     for item in User.query.order_by(User.created_at.desc()).all():
-        verif_label = "Verified" if item.status == "active" else "Pending"
+        verif_label = "Verified" if item.status == "active" else "—"
         if item.role == "therapist" and item.therapist_verifications:
             latest = sorted(item.therapist_verifications, key=lambda v: v.id, reverse=True)[0]
             verif_map = {"approved": "Verified", "pending": "Pending", "rejected": "Rejected"}
             verif_label = verif_map.get((latest.status or "").lower(), "Pending")
+        status_label = "Suspended" if item.status == "pending" else item.status.title()
         users.append({
             "id": item.id,
             "name": item.name,
             "email": item.email,
             "role": role_names.get(item.role, item.role.title()),
-            "status": item.status.title(),
+            "status": status_label,
             "joined": item.created_at.strftime("%B %d, %Y") if item.created_at else "—",
             "verif": verif_label,
         })
@@ -75,7 +76,7 @@ def admin_update_user_status(user_id):
         return jsonify(error="User not found."), 404
     payload = request.get_json(silent=True) or {}
     status = str(payload.get("status", "")).strip().lower()
-    if status not in {"active", "pending", "flagged", "suspended"}:
+    if status not in {"active", "flagged", "suspended"}:
         return jsonify(error="Invalid status."), 400
     target.status = status
     if target.role == "therapist" and target.therapist_profile:
