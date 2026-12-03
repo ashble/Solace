@@ -12,6 +12,17 @@
     byDate = JSON.parse(document.getElementById('scheduleData')?.textContent || '{}') || {};
   } catch (_) { /* no schedule data – calendar still works */ }
 
+
+  // Preview the mockup with sample data: add ?demo to the URL (e.g. /therapist?demo)
+  if (new URLSearchParams(location.search).has('demo')) {
+    byDate = {
+      '2026-12-03': { appointments: 2, blocks: [{ label: 'Not Available', time: '10:00 - 11:00 AM (Lunch Break)' }] },
+      '2026-12-08': { appointments: 1 },
+      '2026-12-17': { appointments: 1 },
+      '2026-12-25': { appointments: 1, blocked: true }
+    };
+  }
+
   const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const img = src => `<img src="${src}" alt="">`;
   const ICON_APPT = img(slots.dataset.iconAppt);
