@@ -15,28 +15,13 @@
     {% set role = "admin" %}{% include "dashboard-sidebar.html" %}
 
     <!-- Main Content Area -->
-    <main class="main-content">
-      <header class="page-top-header">
-        <div class="header-title-group">
-          <div class="header-icon-badge" style="background-color: #8C72A8;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-          </div>
-          <h1 class="user-management-title" style="font-family: 'Roboto', sans-serif; font-size: 30px; font-weight: 500; color: #5A4763;">Therapist Verification</h1>
-        </div>
+    <main class="main-content sean-main-content">
+      {% from 'dashboard-page-header.html' import page_header %}
+      {{ page_header('Therapist Verification', user, 'Review pending therapist accounts. Approved therapists can sign in and appear in the directory.') }}
 
-        <div class="user-pill admin-pill">
-          <div class="user-avatar admin-avatar"></div>
-          <div class="user-details">
-            <span class="user-name">{{ user.display_name }}</span>
-            <span class="user-role">Administrator</span>
-          </div>
-        </div>
-      </header>
-
-      <p class="welcome-subtitle">Review pending therapist accounts. Approved therapists can sign in and appear in the directory.</p>
       {% if error %}<p role="alert">{{ error }}</p>{% endif %}
       {% for message in get_flashed_messages() %}<p role="status">{{ message }}</p>{% endfor %}
-      <section class="admin-full-table-box">
+      <section class="admin-full-table-box verification-table" aria-label="Pending therapist accounts" tabindex="0">
         <table class="admin-data-table">
           <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>

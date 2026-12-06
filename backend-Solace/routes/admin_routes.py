@@ -26,11 +26,6 @@ def admin_dashboard():
         User.role == "therapist", User.status == "pending",
     ).order_by(User.id.desc()).limit(5))
     pending_verifications = [{"name": user.name, "date": user.created_at.date().isoformat()} for user in pending_users]
-    recent_reports = [
-        {"name": "Anonymous User#6767", "date": "October 27, 2026"},
-        {"name": "Dr. Eggman", "date": "October 26, 2026"},
-        {"name": "Anonymous User#854", "date": "October 24, 2026"},
-    ]
     return render_template(
         "index.html",
         role="admin",
@@ -39,7 +34,6 @@ def admin_dashboard():
         user=user,
         admin_count=admin_count,
         pending_verifications=pending_verifications,
-        recent_reports=recent_reports,
     )
 
 @admin_bp.route("/admin/user-management")
@@ -50,15 +44,10 @@ def admin_user_management():
 
 @admin_bp.route("/admin/reports")
 def admin_reports():
-    reports = [
-        {"id": "REP-1042", "reporter": "Anonymous Client", "subject": "Therapist late to session", "category": "Conduct", "severity": "Normal", "date": "Oct 27, 2026", "status": "Pending"},
-        {"id": "REP-1041", "reporter": "Dr. BBno$", "subject": "Client harassment in chat", "category": "Abuse", "severity": "Urgent", "date": "Oct 26, 2026", "status": "Under Review"},
-        {"id": "REP-1040", "reporter": "Anonymous User", "subject": "Billing issue on booking", "category": "Billing", "severity": "Normal", "date": "Oct 25, 2026", "status": "Resolved"},
-        {"id": "REP-1039", "reporter": "System Monitor", "subject": "Multiple failed login attempts", "category": "Security", "severity": "Urgent", "date": "Oct 24, 2026", "status": "Pending"}
-    ]
-    stats = {"total": "12,345", "urgent": "123", "resolved": "11,890"}
-    user = account_display(current_user())
-    return render_template("admin-reports.html", reports=reports, stats=stats, user=user)
+    return render_template(
+        "admin-reports.html", role="admin", user=account_display(current_user()), feature_title="Reports",
+    )
+
 
 @admin_bp.route("/admin/therapist-verification")
 def admin_therapist_verification():
@@ -102,3 +91,13 @@ def admin_therapist_action(id, approve):
 @csrf_required
 def admin_report_resolve(id):
     abort(501, description="Report resolution is not available yet.")
+
+
+@admin_bp.get("/admin/appointments", endpoint="appointments", defaults={"title": "Appointments"})
+@admin_bp.get("/admin/history", endpoint="history", defaults={"title": "History"})
+@admin_bp.get("/admin/messages", endpoint="messages", defaults={"title": "Messages"})
+@admin_bp.get("/admin/settings/privacy", endpoint="privacy", defaults={"title": "Privacy / Administration"})
+def admin_placeholder(title):
+    return render_template(
+        "feature-placeholder.html", role="admin", user=account_display(current_user()), feature_title=title,
+    )

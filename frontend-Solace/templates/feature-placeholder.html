@@ -1,0 +1,7 @@
+{% extends "index.html" %}
+{% block title %}{{ feature_title }} - Solace{% endblock %}
+{% block page_header %}
+  {% from 'dashboard-page-header.html' import page_header %}
+  {{ page_header(feature_title, user, 'This feature is still being integrated and is not available yet.') }}
+{% endblock %}
+{% block page_content %}{% endblock %}

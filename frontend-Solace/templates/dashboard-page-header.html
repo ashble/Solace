@@ -1,0 +1,18 @@
+{% macro page_header(title, user, subtitle, action_url=None, action_label=None) %}
+<header class="top-header dashboard-header">
+  <div class="dashboard-heading">
+    <h1 class="welcome-title">{{ title }}</h1>
+    <p>{{ subtitle }}</p>
+    {% if action_url %}<a class="dashboard-link" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+  </div>
+  {% if user %}
+  <div class="user-pill">
+    <div class="user-avatar" aria-hidden="true">{{ user.display_name[:1]|upper }}</div>
+    <div class="user-details">
+      <span class="user-name">{{ user.display_name }}</span>
+      <span class="user-role">{{ user.role }}</span>
+    </div>
+  </div>
+  {% endif %}
+</header>
+{% endmacro %}

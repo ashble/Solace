@@ -1,15 +1,18 @@
 {% extends "index.html" %}
 {% block title %}Schedule an Appointment - Solace{% endblock %}
 
-{% block page_content %}
-<section class="welcome-section">
-  <h1 class="welcome-title">Schedule an Appointment</h1>
-  <p class="welcome-subtitle">Choose a therapist and request a time for an online consultation.</p>
-</section>
+{% block page_header %}
+  {% from 'dashboard-page-header.html' import page_header %}
+  {{ page_header('Schedule an Appointment', user, 'Choose a therapist and request a time for an online consultation.') }}
+{% endblock %}
 
+{% block page_content %}
+<div class="dashboard-grid">
+<section class="dashboard-panel" aria-labelledby="appointment-request-title">
+<h2 id="appointment-request-title">Request an appointment</h2>
 {% if therapists %}
-<form id="appointment-request" class="booking-summary-card schedule-request"
-      method="post" action="{{ url_for('create_appointment') }}">
+<form id="appointment-request" class="schedule-request"
+      method="post" action="{{ url_for('create_appointment') }}" aria-describedby="schedule-timezone">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="schedule-request-fields">
     <label>
@@ -25,37 +28,55 @@
       Date
       <input type="date" name="date" min="{{ earliest_date }}" required>
     </label>
-    <label>
-      Time
-      <select name="time" required>
-        <option value="">Choose a time</option>
-        {% for time in time_slots %}
-          <option>{{ time }}</option>
-        {% endfor %}
-      </select>
-    </label>
   </div>
-  <p class="welcome-subtitle">Request times use Philippine time (PHT) and are subject to confirmation.</p>
-  <button type="submit" class="request-appointment-btn" disabled>Request Appointment</button>
+  <fieldset class="schedule-slots">
+    <legend>Time slot</legend>
+    <div class="schedule-slot-grid">
+      {% for time in time_slots %}
+      <label class="schedule-slot">
+        <input type="radio" name="time" value="{{ time }}" required>
+        <span>{{ time }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <p id="schedule-timezone">Request times use Philippine time (PHT) and are subject to confirmation.</p>
+  <button type="submit" class="request-appointment-btn" disabled>Review Request</button>
   <p id="appointment-request-status" class="appointment-request-status" role="status"></p>
   <noscript><p>Enable JavaScript to submit an appointment request.</p></noscript>
 </form>
+<dialog id="appointment-request-review" class="profile-editor-dialog" aria-labelledby="appointment-review-title">
+  <form method="dialog" class="appointment-review-content">
+    <h2 id="appointment-review-title">Review appointment request</h2>
+    <dl class="schedule-review-details">
+      <div><dt>Therapist</dt><dd id="review-request-therapist"></dd></div>
+      <div><dt>Date</dt><dd id="review-request-date"></dd></div>
+      <div><dt>Time</dt><dd id="review-request-time"></dd></div>
+    </dl>
+    <div class="editor-actions">
+      <button type="submit" value="cancel" class="editor-cancel" autofocus>Back to edit</button>
+      <button type="submit" value="confirm" class="profile-save-btn">Send request</button>
+    </div>
+  </form>
+</dialog>
 {% else %}
-<p class="schedule-card-box">No therapists are available for booking yet.</p>
+<p>No therapists are available for booking yet.</p>
 {% endif %}
+</section>
 
-<section id="appointment-history" class="schedule-card-box client-appointment-list">
-  <h2 class="summary-card-title">Your appointments</h2>
-  {% if appointments %}
-  <ul>
+<section id="appointment-history" class="dashboard-panel" aria-labelledby="appointment-history-title">
+  <h2 id="appointment-history-title">Your appointments</h2>
+  <ul class="dashboard-records" {% if not appointments %}hidden{% endif %}>
     {% for appointment in appointments %}
-    <li data-appointment-id="{{ appointment.id }}">{{ appointment.therapist }} · {{ appointment.display_date }} at {{ appointment.time }} PHT · {{ appointment.status }}</li>
+    <li data-appointment-id="{{ appointment.id }}" data-appointment-date="{{ appointment.date }}">
+      <div><strong>{{ appointment.therapist }}</strong><p>{{ appointment.display_date }} at {{ appointment.time }} PHT</p></div>
+      <span class="dashboard-status">{{ appointment.status }}</span>
+    </li>
     {% endfor %}
   </ul>
-  {% else %}
-  <p>You have no appointment requests yet.</p>
-  {% endif %}
+  <p id="appointment-history-empty" {% if appointments %}hidden{% endif %}>You have no appointment requests yet.</p>
 </section>
+</div>
 {% endblock %}
 
 {% block page_scripts %}

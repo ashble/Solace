@@ -14,30 +14,14 @@
 <div class="app-layout">
 {% include "dashboard-sidebar.html" %}
 <main class="main-content sean-main-content">
-<header class="sean-topbar">
-<div class="profile-page-heading">
-<span class="profile-heading-icon">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-<circle cx="12" cy="7" r="4"/>
-</svg>
-</span>
-<div><h1>Admin Profile &amp; Platform Management</h1><p class="sean-page-subtitle">Administrator account details</p></div>
-</div>
-<div class="user-pill">
-<div class="user-avatar" aria-hidden="true"></div>
-<div class="user-details">
-<span class="user-name">{{ user.display_name }}</span>
-<span class="user-role">Administrator</span>
-</div>
-</div>
-</header>
+{% from 'dashboard-page-header.html' import page_header %}
+{{ page_header('Administrator Profile', user, 'Manage your administrator account details.') }}
 <section class="showcase-profile">
 <div class="showcase-cover">
 </div>
 <div class="showcase-body">
 <div class="showcase-person-row">
-<div class="showcase-avatar" aria-hidden="true"></div>
+<div class="showcase-avatar" aria-hidden="true">{{ profile.name[:1]|upper }}</div>
 <div class="showcase-person">
 <h2>{{ profile.name }}</h2>
 <p>{{ profile.title }}</p>
@@ -78,18 +62,18 @@
 <section class="admin-profile-workspace" aria-labelledby="admin-platform-heading">
 <div class="admin-workspace-heading"><div><span class="profile-eyebrow">PLATFORM OVERVIEW</span><h2 id="admin-platform-heading">Administration tools</h2></div></div>
 <div class="admin-tools-grid">
-<section class="showcase-info-card"><h3>User audit &amp; therapist verification</h3><p>Review real pending therapist accounts and approve or reject access.</p><a class="admin-tool-link" href="/admin/therapist-verification">Open verification screen <span aria-hidden="true">→</span></a></section>
+<section class="showcase-info-card"><h3>User audit &amp; therapist verification</h3><p>Review real pending therapist accounts and approve or reject access.</p><a class="admin-tool-link" href="{{ url_for('admin.admin_therapist_verification') }}">Open verification screen <span aria-hidden="true">→</span></a></section>
 </div>
 <p class="admin-profile-footer">Administrator access is tied to your signed-in account.</p>
 </section>
 <p class="profile-save-notice" id="profileNotice" role="status">
 </p>
-<dialog class="profile-editor-dialog" id="profileEditor">
+<dialog class="profile-editor-dialog" id="profileEditor" aria-labelledby="profileEditorTitle">
 <form id="profileForm" data-role="admin">
 <div class="editor-heading">
 <div>
 <span class="profile-eyebrow">ADMIN ACCOUNT</span>
-<h2>Edit Profile</h2>
+<h2 id="profileEditorTitle">Edit Profile</h2>
 </div>
 <button type="button" class="editor-close" onclick="document.getElementById('profileEditor').close()" aria-label="Close">×</button>
 </div>

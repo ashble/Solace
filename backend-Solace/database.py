@@ -38,6 +38,7 @@ def unique_conflict(error, index):
     # SQLite's test driver names the expression index, but reports column indexes by their columns.
     sqlite_details = {
         "uq_users_email_lower": "index 'uq_users_email_lower'",
+        "uq_conversation_participants": "conversations.client_id, conversations.therapist_id",
         "uq_appointments_pending_request": "appointments.client_id, appointments.therapist_id, appointments.date, appointments.time",
         "uq_appointments_confirmed_slot": "appointments.therapist_id, appointments.date, appointments.time",
     }

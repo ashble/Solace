@@ -14,21 +14,8 @@
 <div class="app-layout">
 {% include "dashboard-sidebar.html" %}
 <main class="main-content sean-main-content">
-<header class="sean-topbar">
-<div class="profile-page-heading">
-<span class="profile-heading-icon">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-</span>
-<div><h1>Appointments</h1><p class="sean-page-subtitle">Manage appointment schedules and client reviews</p></div>
-</div>
-<div class="user-pill">
-<div class="user-avatar">D</div>
-<div class="user-details">
-<span class="user-name">{{ user.display_name }}</span>
-<span class="user-role">Therapist</span>
-</div>
-</div>
-</header>
+{% from 'dashboard-page-header.html' import page_header %}
+{{ page_header('Appointments', user, 'Review client appointments and manage their status.', url_for('therapist.therapist_home', _anchor='therapist-calendar'), 'View weekly calendar') }}
 <section class="appointment-stat-grid sean-stats">
 <article class="appointment-stat-card stat-upcoming">
 <span>Upcoming · confirmed</span>
@@ -47,7 +34,7 @@
 <strong data-appointment-stat="next_session">{{ stats.next_session }}{% if stats.upcoming %} PHT{% endif %}</strong>
 </article>
 </section>
-<section class="booking-list-card sean-table-page">
+<section class="booking-list-card sean-table-page" id="appointment-history">
 <div class="booking-list-heading">
 <div class="header-icon-badge">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -56,7 +43,7 @@
 <line x1="8" y1="2" x2="8" y2="6"/>
 </svg>
 </div>
-<h1>Appointment List</h1><span class="booking-count">{{ appointments|length }} scheduled</span>
+<h2>Appointment List</h2><span class="booking-count">{{ appointments|length }} scheduled</span>
 </div>
 <section class="search-filter-card booking-toolbar">
 <div class="search-input-wrapper">
@@ -129,7 +116,7 @@
 </div>
 </div>
 </section>
-<dialog class="profile-editor-dialog" id="appointmentReview">
+<dialog class="profile-editor-dialog" id="appointmentReview" aria-labelledby="reviewClient">
 <div class="appointment-review-content">
 <button class="editor-close" type="button" onclick="document.getElementById('appointmentReview').close()" aria-label="Close">×</button>
 <span class="profile-eyebrow">APPOINTMENT DETAILS</span>
@@ -147,7 +134,9 @@
 <p class="appointment-request-status" id="reviewFeedback" role="status"></p>
 <div class="editor-actions">
 <button class="editor-cancel" type="button" onclick="document.getElementById('appointmentReview').close()">Close</button>
-<button id="reviewConfirm" class="profile-save-btn" type="button">Confirm Appointment</button>
+<button class="profile-save-btn" type="button" data-review-decision="Confirmed" hidden>Confirm appointment</button>
+<button class="profile-save-btn" type="button" data-review-decision="Completed" hidden>Mark completed</button>
+<button class="booking-action decline-action" type="button" data-review-decision="Cancelled" hidden>Cancel appointment</button>
 </div>
 </div>
 </dialog>

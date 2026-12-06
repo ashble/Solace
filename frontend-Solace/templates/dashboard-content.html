@@ -1,0 +1,88 @@
+{% macro action(endpoint, label, icon) %}
+<a class="dashboard-action" href="{{ url_for(endpoint) }}">
+  <img src="{{ url_for('static', filename='img/icons/' ~ icon ~ '.png') }}" alt="">
+  {{ label }}
+</a>
+{% endmacro %}
+
+<div class="dashboard-overview">
+  {% if role == 'client' %}
+    <div class="dashboard-grid">
+      <section class="dashboard-panel">
+        <h2>Recent appointments</h2>
+        {% if appointments %}
+        <ul class="dashboard-records">
+          {% for appointment in appointments %}
+            <li>
+              <div>
+                <strong>{{ appointment.therapist }}</strong>
+                <p>{{ appointment.display_date }} at {{ appointment.time }} PHT</p>
+              </div>
+              <span class="dashboard-status">{{ appointment.status }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p>You have no appointment requests yet.</p>
+        {% endif %}
+        <a class="dashboard-link" href="{{ url_for('client.client_schedule', _anchor='appointment-history') }}">View appointment history</a>
+      </section>
+      <section class="dashboard-panel dashboard-panel-accent">
+        <h2>Find support</h2>
+        {{ action('client.search_therapist', 'Find a therapist', 'profesional') }}
+        {{ action('client.client_schedule', 'Request an appointment', 'appointments') }}
+      </section>
+    </div>
+  {% elif role == 'therapist' %}
+    <div class="dashboard-grid">
+      <section class="dashboard-panel" id="therapist-calendar" aria-labelledby="therapist-calendar-title">
+        <h2 id="therapist-calendar-title">Your week <span class="dashboard-timezone">PHT</span></h2>
+        <ul class="dashboard-week" aria-label="Current week in Philippine time">
+          {% for day in calendar_days %}
+            <li{% if day.active %} aria-current="date"{% endif %}>
+              <span>{{ day.day }}</span>
+              <strong>{{ day.date }}</strong>
+            </li>
+          {% endfor %}
+        </ul>
+        <h3>Next confirmed appointment</h3>
+        {% if upcoming %}
+          <strong>{{ upcoming.client }}</strong>
+          <p>{{ upcoming_date }} at {{ upcoming.time }} PHT</p>
+          <p>{{ upcoming.session_type }}</p>
+          <span class="dashboard-status">{{ upcoming.status }}</span>
+        {% else %}
+          <p>No confirmed appointments coming up.</p>
+        {% endif %}
+      </section>
+      <section class="dashboard-panel dashboard-panel-accent">
+        <h2>Manage your schedule</h2>
+        {{ action('therapist.therapist_bookings', 'Review bookings', 'sessions') }}
+        {{ action('therapist.therapist_appointments', 'View appointments', 'appointments') }}
+      </section>
+    </div>
+  {% elif role == 'admin' %}
+    <div class="dashboard-grid">
+      <section class="dashboard-panel">
+        <h2>Pending Verifications</h2>
+        {% if pending_verifications %}
+        <ul class="dashboard-records">
+          {% for item in pending_verifications %}
+            <li><strong>{{ item.name }}</strong><time datetime="{{ item.date }}">{{ item.date }}</time></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p>No pending therapist accounts.</p>
+        {% endif %}
+        <a class="dashboard-link" href="{{ url_for('admin.admin_therapist_verification') }}">Review therapist accounts</a>
+      </section>
+      <section class="dashboard-panel dashboard-panel-accent">
+        <h2>Active Administrators</h2>
+        <p class="dashboard-count">{{ admin_count }}</p>
+        {{ action('admin.admin_user_management', 'User management', 'clients') }}
+        <a class="dashboard-action" href="{{ url_for('admin.admin_reports') }}">Reports</a>
+        <p>Report review is still being integrated.</p>
+      </section>
+    </div>
+  {% endif %}
+</div>

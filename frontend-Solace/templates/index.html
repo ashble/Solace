@@ -14,14 +14,19 @@
   <div class="app-layout">
     {% include "dashboard-sidebar.html" %}
 
-    <!-- ==========================================
-         MAIN CONTENT: Dynamically Changes Based on Role
-         ========================================== -->
-    <main class="main-content">
-      {% if user %}
+    {% set is_dashboard = active_tab == 'dashboard' %}
+    <main class="main-content{% if is_dashboard %} dashboard-main{% endif %}">
+      {% block page_header %}
+      {% if is_dashboard %}
+        {% from 'dashboard-page-header.html' import page_header %}
+        {{ page_header(user.role ~ ' Dashboard', user, 'Welcome, ' ~ user.display_name ~ '.') }}
+      {% elif active_tab == 'settings' %}
+        {% from 'dashboard-page-header.html' import page_header %}
+        {{ page_header('Settings', user, 'Additional settings are still being integrated.') }}
+      {% elif user %}
       <header class="top-header">
         <div class="user-pill{% if role == 'admin' %} admin-pill{% endif %}">
-          <div class="user-avatar{% if role == 'admin' %} admin-avatar{% endif %}"></div>
+          <div class="user-avatar{% if role == 'admin' %} admin-avatar{% endif %}" aria-hidden="true"></div>
           <div class="user-details">
             <span class="user-name">{{ user.display_name }}</span>
             <span class="user-role">{{ user.role }}</span>
@@ -29,6 +34,7 @@
         </div>
       </header>
       {% endif %}
+      {% endblock %}
 
       {% block page_content %}
       {% if active_tab == 'profile' %}
@@ -47,126 +53,15 @@
 
       {% elif active_tab == 'settings' %}
         <!-- Settings View -->
-        <section class="welcome-section">
-          <h1 class="welcome-title">Settings</h1>
-          <p class="welcome-subtitle">System settings and notifications</p>
-        </section>
         <section class="admin-table-card" style="padding: 30px;">
           <h3 class="table-heading">Preferences</h3>
-          <p style="margin-bottom: 12px; color: #555;">Theme: Default (Lavender Modern)</p>
-          <p style="margin-bottom: 20px; color: #555;">Notifications: Enabled</p>
+          <p>Use your profile to manage the account details available now.</p>
+          <a href="{{ url_for('profile_page') }}" class="check-pill-btn">Open Profile</a>
           <a href="{{ dashboard_url() }}" class="check-pill-btn">&larr; Back to Dashboard</a>
         </section>
 
       {% else %}
-        <!-- Default Dashboard Views -->
-        <section class="welcome-section">
-          {% if role == 'client' %}
-            <h1 class="welcome-title">Welcome Home, {{ user.name }}</h1>
-          {% elif role == 'therapist' %}
-            <h1 class="welcome-title">Welcome Back, {{ user.name }}</h1>
-            <p class="welcome-subtitle">Your next confirmed appointment</p>
-          {% elif role == 'admin' %}
-            <h1 class="welcome-title">Welcome Back, {{ user.name }}</h1>
-          {% endif %}
-        </section>
-
-        <!-- ==========================================
-             1. CLIENT DASHBOARD
-             ========================================== -->
-        {% if role == 'client' %}
-          <a href="{{ url_for('client.client_schedule') }}" class="upcoming-appointment-card">
-            <div class="appointment-info">
-              <h2 class="appointment-title">Request an Appointment</h2>
-              <p class="appointment-time">Choose a therapist, date, and time</p>
-            </div>
-            <div class="appointment-arrow">
-              <svg viewBox="0 0 24 24" fill="none" stroke="#C5AEE0" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </div>
-          </a>
-
-          <section class="action-cards-grid">
-            <a href="/search-therapist" class="action-card card-peach">
-              <div class="card-icon-wrapper">
-                <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="#3D352E" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M12 14v4"/><path d="M10 16h4"/></svg>
-              </div>
-              <h3 class="action-title">See a professional</h3>
-              <p class="action-desc">Book an appointment</p>
-            </a>
-          </section>
-
-        <!-- ==========================================
-             2. THERAPIST DASHBOARD
-             ========================================== -->
-        {% elif role == 'therapist' %}
-          <section class="calendar-ribbon-container">
-            <div class="calendar-ribbon">
-              {% for day in calendar_days %}
-              <div class="cal-col {% if day.active %}active{% endif %}">
-                <span class="cal-day">{{ day.day }}</span>
-                <span class="cal-date">{{ day.date }}</span>
-              </div>
-              {% endfor %}
-            </div>
-          </section>
-
-          <a href="{{ url_for('therapist.therapist_appointments') }}" class="upcoming-appointment-card">
-            <div class="appointment-info">
-              <h2 class="appointment-title">Upcoming Meeting</h2>
-              {% if upcoming %}
-              <p class="appointment-time">{{ upcoming_date }} at {{ upcoming.time }} PHT</p>
-              {% else %}
-              <p class="appointment-time">No confirmed appointments coming up</p>
-              {% endif %}
-            </div>
-            <div class="appointment-arrow">
-              <svg viewBox="0 0 24 24" fill="none" stroke="#C5AEE0" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </div>
-          </a>
-          <section class="contents-section">
-            <h4 class="section-heading">CONTENTS</h4>
-            <div class="content-pills-grid therapist-grid">
-              <a href="{{ url_for('therapist.therapist_bookings') }}" class="content-card card-pinkish">
-                <svg class="content-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-12 5h8"/></svg>
-                <span class="content-title">Bookings</span>
-              </a>
-              <a href="/therapist/appointments" class="content-card card-yellow">
-                <svg class="content-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="2.5"/></svg>
-                <span class="content-title">Appointments</span>
-              </a>
-            </div>
-          </section>
-
-
-        <!-- ==========================================
-             3. ADMIN DASHBOARD
-             ========================================== -->
-        {% elif role == 'admin' %}
-          <section class="stat-boxes-row">
-            <article class="stat-box box-admins">
-              <span class="stat-label-oxanium">Active Administrators</span>
-              <strong class="stat-num-istok">{{ admin_count }}</strong>
-            </article>
-          </section>
-          <section class="admin-table-card">
-            <h3 class="table-heading">Pending Verifications</h3>
-            <div class="table-rows">
-              {% for item in pending_verifications %}
-              <div class="table-row">
-                <div class="row-subject">{{ item.name }}</div>
-                <div class="row-date">{{ item.date }}</div>
-                <a href="/admin/therapist-verification" class="check-pill-btn">
-                  <span>Check</span>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-                </a>
-              </div>
-              {% else %}
-              <p>No pending therapist accounts.</p>
-              {% endfor %}
-            </div>
-          </section>
-
-        {% endif %}
+        {% include "dashboard-content.html" %}
       {% endif %}
       {% endblock %}
     </main>

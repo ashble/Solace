@@ -21,25 +21,10 @@
     <!-- ==========================================
          MAIN CONTENT: User Management
          ========================================== -->
-    <main class="main-content">
+    <main class="main-content sean-main-content">
       <!-- Top Bar -->
-      <header class="page-header">
-        <div class="header-title-group">
-          <div class="title-icon-badge">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
-          </div>
-          <!-- Top Title: Roboto 30 -->
-          <h1 class="user-management-title">User Management</h1>
-        </div>
-
-        <div class="profile-chip">
-          <div class="profile-chip-avatar">A</div>
-          <div class="profile-info">
-            <span class="user-name">{{ user.display_name }}</span>
-            <span class="user-role">Administrator</span>
-          </div>
-        </div>
-      </header>
+      {% from 'dashboard-page-header.html' import page_header %}
+      {{ page_header('User Management', user, 'Browse accounts by role and status.') }}
 
       <!-- ==========================================
            3 STAT BOXES: Exactly 291x114 (Figma Specs)

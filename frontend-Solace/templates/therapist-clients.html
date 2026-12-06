@@ -1,0 +1,28 @@
+{% extends "index.html" %}
+{% block title %}Clients - Solace{% endblock %}
+{% block page_header %}
+  {% from 'dashboard-page-header.html' import page_header %}
+  {{ page_header('Clients', user, 'Clients with appointments assigned to your account.',
+      url_for('therapist.therapist_appointments'), 'View appointments') }}
+{% endblock %}
+{% block page_content %}
+<section class="dashboard-panel" aria-labelledby="client-list-title">
+  <h2 id="client-list-title">Client list</h2>
+  {% if clients %}
+  <ul class="dashboard-records">
+    {% for client in clients %}
+    <li>
+      <div>
+        <strong>{{ client.name }}</strong>
+        <p>{{ client.appointment_count }} {{ 'appointment' if client.appointment_count == 1 else 'appointments' }}</p>
+        <p>Latest appointment: {{ client.date }} at {{ client.time }} PHT</p>
+      </div>
+      <span class="dashboard-status">{{ client.status }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>Clients will appear here when they request an appointment with you.</p>
+  {% endif %}
+</section>
+{% endblock %}

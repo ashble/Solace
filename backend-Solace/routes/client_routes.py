@@ -1,4 +1,4 @@
-from flask import Blueprint, redirect, render_template, request, url_for
+from flask import Blueprint, render_template, request
 
 from auth_helpers import account_display, account_required, current_user
 from sqlalchemy import select
@@ -11,8 +11,15 @@ from extensions import db
 from models.account import Appointment
 from profiles import saved_profile
 from models.user import User
+from routes.chat_routes import render_chat
 
 client_bp = Blueprint("client", __name__)
+
+
+def client_appointment_query(account):
+    return select(Appointment).where(
+        Appointment.client_id == account.id, Appointment.therapist_id.is_not(None),
+    ).order_by(Appointment.date.desc(), Appointment.id.desc())
 
 
 def listed_therapists():
@@ -39,9 +46,11 @@ def landing_page():
 def client_dashboard():
     account = current_user()
     profile = saved_profile(account)
+    appointments = db.session.scalars(client_appointment_query(account).limit(3))
     return render_template(
         "index.html", role="client", active_tab="dashboard", active_page="dashboard",
         user=account_display(account, profile["name"]),
+        appointments=[appointment_summary(row) for row in appointments],
     )
 
 
@@ -64,10 +73,8 @@ def search_therapist():
 @account_required("client")
 def client_schedule():
     account = current_user()
-    rows = db.session.scalars(select(Appointment).where(
-        Appointment.client_id == account.id, Appointment.therapist_id.is_not(None),
-    ).order_by(Appointment.date.desc(), Appointment.id.desc()))
-    appointments = [appointment_summary(row) for row in rows]
+    rows = db.session.scalars(client_appointment_query(account))
+    appointments = [{**appointment_summary(row), "date": row.date} for row in rows]
     return render_template(
         "schedule.html", role="client", active_tab="schedule",
         user=account_display(account, saved_profile(account)["name"]),
@@ -79,4 +86,14 @@ def client_schedule():
 @client_bp.get("/chats")
 @account_required("client")
 def client_chats():
-    return redirect(url_for("client.client_dashboard"))
+    return render_chat()
+
+
+@client_bp.get("/client/therapist-profile", endpoint="therapist_profile", defaults={"title": "Therapist Profile"})
+@client_bp.get("/client/reports", endpoint="reports", defaults={"title": "Reports"})
+@client_bp.get("/client/settings/privacy", endpoint="privacy", defaults={"title": "Privacy"})
+@account_required("client")
+def client_placeholder(title):
+    return render_template(
+        "feature-placeholder.html", role="client", user=account_display(current_user()), feature_title=title,
+    )

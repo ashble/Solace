@@ -1,12 +1,12 @@
 {% extends "index.html" %}
 {% block title %}Search Therapist - Solace{% endblock %}
 
-{% block page_content %}
-<section class="welcome-section">
-  <h1 class="welcome-title">Search Therapist</h1>
-  <p class="welcome-subtitle">Browse therapists available for online consultations.</p>
-</section>
+{% block page_header %}
+  {% from 'dashboard-page-header.html' import page_header %}
+  {{ page_header('Search Therapist', user, 'Browse therapists available for online consultations.') }}
+{% endblock %}
 
+{% block page_content %}
 {% if therapists %}
   <div class="search-input-wrap">
     <input type="search" placeholder="Search by name" aria-label="Search therapists by name"

@@ -13,7 +13,7 @@ from sqlalchemy import event, inspect, select
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError
 
-from appointment_times import BOOKING_TIMEZONE
+from appointment_times import BOOKING_TIMEZONE, TIME_SLOTS
 from app_factory import create_app
 from extensions import db
 from models.account import AccountProfile, Appointment
@@ -101,13 +101,28 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b"No therapists are available for booking yet.", directory.data)
         self.assertNotIn(b"temporarily unavailable", directory.data)
 
-    def test_first_release_navigation_hides_unfinished_features(self):
+    def test_role_navigation_links_to_connected_and_unfinished_pages(self):
         self.prepare_fixture()
         role_links = {
-            "client": ("/client", ("/profile", "/search-therapist", "/schedule", "/schedule#appointment-history")),
-            "therapist": ("/therapist", ("/profile", "/therapist/bookings", "/therapist/appointments")),
-            "admin": ("/admin", ("/profile", "/admin/user-management", "/admin/therapist-verification")),
+            "client": ("/client", (
+                "/search-therapist", "/schedule", "/schedule#appointment-history", "/chats",
+                "/client/therapist-profile", "/client/reports", "/client/settings/privacy",
+            )),
+            "therapist": ("/therapist", (
+                "/therapist/bookings", "/therapist/appointments", "/therapist/appointments#appointment-history",
+                "/therapist/availability", "/therapist/verification",
+                "/therapist/chats", "/therapist/reports", "/therapist/settings/privacy",
+            )),
+            "admin": ("/admin", (
+                "/admin/user-management", "/admin/therapist-verification", "/admin/reports",
+                "/admin/appointments", "/admin/history", "/admin/messages", "/admin/settings/privacy",
+            )),
         }
+        public = self.browser.get("/")
+        self.assertEqual(public.status_code, 200)
+        for link in ("/", "#about", "/search-therapist", "/login", "/register"):
+            self.assertIn(f'href="{link}"'.encode(), public.data)
+        self.assertNotIn(b'action="/logout"', public.data)
         for role, (dashboard, links) in role_links.items():
             with self.subTest(role=role):
                 email = f"{role}@example.invalid"
@@ -117,14 +132,22 @@ class AccountTests(unittest.TestCase):
                 page = browser.get(dashboard)
                 profile = browser.get("/profile")
                 self.assertEqual((page.status_code, profile.status_code), (200, 200))
-                for link in links:
+                for link in (*links, dashboard, "/profile", "/settings"):
                     self.assertIn(f'href="{link}"'.encode(), page.data)
-                for hidden in (b'href="/chats"', b'href="/settings"', b'href="/admin/reports"'):
-                    self.assertNotIn(hidden, page.data)
-                    self.assertNotIn(hidden, profile.data)
+                self.assertIn(b'method="post" action="/logout"', page.data)
+                self.assertNotIn(b'href="/logout"', page.data)
+                self.assertIsNotNone(re.search(TOKEN_PATTERN, page.data))
+                self.assertEqual(browser.get("/logout").status_code, 405)
+                self.assertEqual(browser.post("/logout").status_code, 403)
+                self.assertIn(b'href="/settings"', profile.data)
+                for other_role, (other_dashboard, other_links) in role_links.items():
+                    if other_role != role:
+                        for link in (other_dashboard, *other_links):
+                            self.assertNotIn(f'href="{link}"'.encode(), page.data)
+                            self.assertNotIn(f'href="{link}"'.encode(), profile.data)
                 self.assertIn(b"Edit Profile", profile.data)
                 if role == "client":
-                    self.assertIn(b"Your Appointments", page.data)
+                    self.assertIn(b"Appointment History", page.data)
                     self.assertNotIn(b"Session History", page.data)
                 elif role == "admin":
                     self.assertIn(b"Active Administrators", page.data)
@@ -137,6 +160,96 @@ class AccountTests(unittest.TestCase):
                     self.assertEqual(reports.status_code, 200)
                     self.assertIn(b"Reports are unavailable in this release.", reports.data)
                     self.assertNotIn(b"REP-1042", reports.data)
+
+    def test_dashboard_and_placeholder_access_for_each_role(self):
+        self.prepare_fixture()
+        placeholders = {
+            "client": ("/client/therapist-profile", "/client/reports", "/client/settings/privacy"),
+            "therapist": (
+                "/therapist/clients", "/therapist/availability", "/therapist/verification",
+                "/therapist/reports", "/therapist/settings/privacy",
+            ),
+            "admin": ("/admin/appointments", "/admin/history", "/admin/messages", "/admin/settings/privacy", "/admin/reports"),
+        }
+        browsers = {}
+        for role in placeholders:
+            user_id = self.add_account(role, f"{role}@example.invalid", role)
+            browsers[role] = self.app.test_client()
+            with browsers[role].session_transaction() as session:
+                session["user_id"] = user_id
+        pending = self.app.test_client()
+        pending_id = self.add_account("Pending", "pending@example.invalid", "therapist", "pending")
+        with pending.session_transaction() as session:
+            session["user_id"] = pending_id
+
+        self.assertEqual(self.browser.get("/settings").location, "/login")
+        self.assertEqual(pending.get("/settings").status_code, 403)
+        for owner, pages in placeholders.items():
+            settings = browsers[owner].get("/settings")
+            self.assertEqual(settings.status_code, 200)
+            self.assertIn(b"Additional settings are still being integrated.", settings.data)
+            connected = {"client": ("/chats",), "therapist": ("/therapist/clients", "/therapist/chats")}.get(owner, ())
+            for path in (f"/{owner}", *pages, *connected):
+                with self.subTest(path=path):
+                    anonymous = self.browser.get(path)
+                    self.assertEqual((anonymous.status_code, anonymous.location), (302, "/login"))
+                    self.assertEqual(pending.get(path).status_code, 403)
+                    for role, browser in browsers.items():
+                        response = browser.get(path)
+                        self.assertEqual(response.status_code, 200 if role == owner else 403)
+                        if role == owner and path in pages:
+                            message = (
+                                b"Reports are unavailable in this release." if path == "/admin/reports"
+                                else b"This feature is still being integrated"
+                            )
+                            self.assertIn(message, response.data)
+                    self.assertEqual(browsers[owner].post(path).status_code, 405)
+
+    def test_dashboards_render_scoped_records_and_empty_states(self):
+        self.prepare_fixture()
+        client = self.add_account("Client Name", "client@example.invalid", "client")
+        other_client = self.add_account("Other Client", "other-client@example.invalid", "client")
+        therapist = self.add_account("Therapist Name", "therapist@example.invalid", "therapist")
+        other_therapist = self.add_account("Other Therapist", "other-therapist@example.invalid", "therapist")
+        admin = self.add_account("Admin Name", "admin@example.invalid", "admin")
+
+        def dashboard(path, account_id):
+            with self.browser.session_transaction() as session:
+                session["user_id"] = account_id
+            response = self.browser.get(path)
+            self.assertEqual(response.status_code, 200)
+            return response.data
+
+        self.assertIn(b"You have no appointment requests yet.", dashboard("/client", client))
+        self.assertIn(b"No confirmed appointments coming up.", dashboard("/therapist", therapist))
+        self.assertIn(b"No pending therapist accounts.", dashboard("/admin", admin))
+
+        with self.app.app_context():
+            db.session.add_all([
+                AccountProfile(user_id=client, data='{"name":"Saved Display Name"}'),
+                Appointment(client_id=client, therapist_id=therapist, client="Client Name",
+                            therapist="Therapist Name", date="2030-01-07", time="9:00 AM", status="Confirmed"),
+                Appointment(client_id=other_client, therapist_id=other_therapist, client="Other Client",
+                            therapist="Other Therapist", date="2030-01-06", time="8:00 AM", status="Confirmed"),
+            ])
+            db.session.commit()
+        self.add_account("Pending Review", "pending-review@example.invalid", "therapist", "pending")
+
+        client_page = dashboard("/client", client)
+        self.assertIn(b"Saved Display Name", client_page)
+        self.assertIn(b"Therapist Name", client_page)
+        self.assertIn(b"9:00 AM PHT", client_page)
+        self.assertNotIn(b"Other Therapist", client_page)
+        with patch("appointment_times.booking_now", return_value=datetime(2030, 1, 5, tzinfo=BOOKING_TIMEZONE)):
+            therapist_page = dashboard("/therapist", therapist)
+        self.assertIn(b"Therapist Name", therapist_page)
+        self.assertIn(b"9:00 AM PHT", therapist_page)
+        self.assertNotIn(b"8:00 AM PHT", therapist_page)
+        admin_page = dashboard("/admin", admin)
+        self.assertIn(b'<p class="dashboard-count">1</p>', admin_page)
+        self.assertIn(b"Pending Review", admin_page)
+        self.assertIn(b'href="/admin/reports"', admin_page)
+        self.assertNotIn(b"REP-1042", admin_page)
 
     def test_registration_hashes_password_and_validates_inputs(self):
         self.prepare_fixture()
@@ -214,7 +327,7 @@ class AccountTests(unittest.TestCase):
                         self.assertEqual(self.browser.get(path).location, "/login")
                         response = browser.get(path)
                         expected = 200 if owner == role else 403
-                        self.assertEqual(response.status_code, 302 if owner == role and path == "/chats" else expected)
+                        self.assertEqual(response.status_code, expected)
                         self.assertNotIn(b"Switch Role", response.data)
             self.assertEqual(browser.get("/settings?role=admin").status_code, 200)
 
@@ -356,6 +469,43 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn(b"Edited First", second.get("/profile").data)
         self.assertIn(b"Second Account", second.get("/profile").data)
 
+    def test_schedule_ui_uses_baseline_slots_and_role_guards(self):
+        self.prepare_fixture()
+        client = self.add_account("Client", "schedule-client@example.invalid", "client")
+        pending = self.add_account("Pending", "schedule-pending@example.invalid", "therapist", "pending")
+        active = self.add_account("Therapist", "schedule-therapist@example.invalid", "therapist")
+        for path in ("/schedule", "/therapist", "/therapist/appointments", "/therapist/bookings"):
+            response = self.browser.get(path)
+            self.assertEqual((response.status_code, response.location), (302, "/login"))
+        with self.browser.session_transaction() as session:
+            session["user_id"] = client
+        schedule = self.browser.get(f"/schedule?therapist={active}").data
+        self.assertIn(b'method="post" action="/api/appointments"', schedule)
+        self.assertIn(b'id="appointment-request-review"', schedule)
+        self.assertIn(b'aria-labelledby="appointment-review-title"', schedule)
+        self.assertIn(b'role="status"', schedule)
+        self.assertIn(b"You have no appointment requests yet.", schedule)
+        self.assertEqual(re.findall(rb'name="time" value="([^"]+)"', schedule), [slot.encode() for slot in TIME_SLOTS])
+        self.assertIn(f'value="{active}" selected'.encode(), schedule)
+        self.assertNotIn(b">Pending</option>", schedule)
+        for account_id in (client, pending):
+            with self.browser.session_transaction() as session:
+                session["user_id"] = account_id
+            for path in ("/therapist", "/therapist/appointments", "/therapist/bookings"):
+                self.assertEqual(self.browser.get(path).status_code, 403)
+        with self.browser.session_transaction() as session:
+            session["user_id"] = active
+        self.assertEqual(self.browser.get("/schedule").status_code, 403)
+        dashboard = self.browser.get("/therapist").data
+        self.assertIn(b'id="therapist-calendar"', dashboard)
+        self.assertIn(b'aria-current="date"', dashboard)
+        self.assertIn(b"No confirmed appointments coming up.", dashboard)
+        for path, empty in (("/therapist/appointments", b"No appointments yet."),
+                            ("/therapist/bookings", b"No bookings yet.")):
+            page = self.browser.get(path).data
+            self.assertIn(b'href="/therapist#therapist-calendar"', page)
+            self.assertIn(empty, page)
+
     @patch("appointment_times.booking_now", return_value=datetime(2030, 1, 1, 9, tzinfo=BOOKING_TIMEZONE))
     def test_scheduling_uses_account_ownership_and_checks_transitions(self, clock):
         self.prepare_fixture()
@@ -404,7 +554,15 @@ class AccountTests(unittest.TestCase):
             "time": "10:00 AM",
         })
         persisted = self.browser.get("/schedule").get_data(as_text=True)
-        self.assertIn(f'{created.json["therapist"]} · {created.json["display_date"]} at 10:00 AM PHT · Pending', persisted)
+        self.assertIn(
+            f'data-appointment-id="{appointment_id}" data-appointment-date="{payload["date"]}"',
+            persisted,
+        )
+        self.assertIn(
+            f'<div><strong>{created.json["therapist"]}</strong><p>{created.json["display_date"]} at 10:00 AM PHT</p></div>',
+            persisted,
+        )
+        self.assertIn('<span class="dashboard-status">Pending</span>', persisted)
 
         self.assertIn(b"10:00 AM", self.browser.get("/schedule").data)
         self.assertNotIn(f'data-appointment-id="{appointment_id}"'.encode(), other_client.get("/schedule").data)
@@ -538,7 +696,8 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b'data-appointment-stat="upcoming">1<', appointments)
         self.assertIn(b'data-appointment-stat="next_session">10:00 AM PHT<', appointments)
         schedule = self.browser.get("/schedule").get_data(as_text=True)
-        self.assertIn("January 2, 2030 at 10:00 AM PHT · Confirmed", schedule)
+        self.assertIn("January 2, 2030 at 10:00 AM PHT", schedule)
+        self.assertIn('<span class="dashboard-status">Confirmed</span>', schedule)
 
     def test_unassigned_legacy_appointments_remain_inaccessible(self):
         self.prepare_fixture()

@@ -269,6 +269,7 @@ from routes.client_routes import client_bp
 from routes.admin_routes import admin_bp
 from routes.therapist_routes import therapist_bp
 from routes.auth_routes import auth_bp, provision_admin
+from routes.chat_routes import chat_bp
 
 
 def create_app(test_config=None):
@@ -307,5 +308,6 @@ def create_app(test_config=None):
     app.register_blueprint(admin_bp)
     app.register_blueprint(therapist_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(chat_bp)
     app.cli.add_command(provision_admin)
     return app

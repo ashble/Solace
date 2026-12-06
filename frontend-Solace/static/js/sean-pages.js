@@ -26,7 +26,8 @@
   const feedback = document.querySelector('[data-appointment-feedback]');
   const reviewDialog = document.querySelector('#appointmentReview');
   const reviewFeedback = document.querySelector('#reviewFeedback');
-  const reviewConfirm = document.querySelector('#reviewConfirm');
+  const reviewDecisions = [...document.querySelectorAll('[data-review-decision]')];
+  const reviewTransitions = { Pending: ['Confirmed'], Confirmed: ['Completed', 'Cancelled'] };
   const inFlight = new WeakSet();
   const needsRefresh = new WeakSet();
 
@@ -41,7 +42,7 @@
 
   function setDecisionDisabled(row, disabled) {
     row.querySelectorAll('[data-decision]').forEach((button) => { button.disabled = disabled; });
-    if (reviewing(row)) reviewConfirm.disabled = disabled;
+    if (reviewing(row)) reviewDecisions.forEach((button) => { button.disabled = disabled; });
   }
 
   function applyDecision(row, status, evaluatedAt) {
@@ -137,9 +138,12 @@
       document.querySelector('#reviewSession').textContent = row.dataset.session;
       document.querySelector('#reviewStatus').textContent = row.dataset.status;
       reviewFeedback.textContent = needsRefresh.has(row) ? 'Reload the list to check the current status.' : '';
-      reviewConfirm.hidden = row.dataset.status !== 'Pending';
-      reviewConfirm.disabled = inFlight.has(row) || needsRefresh.has(row);
-      reviewConfirm.onclick = () => updateAppointment(row, 'Confirmed');
+      const transitions = reviewTransitions[row.dataset.status] || [];
+      reviewDecisions.forEach((decision) => {
+        decision.hidden = !transitions.includes(decision.dataset.reviewDecision);
+        decision.disabled = inFlight.has(row) || needsRefresh.has(row);
+        decision.onclick = () => updateAppointment(row, decision.dataset.reviewDecision);
+      });
       reviewDialog.showModal();
     });
   });

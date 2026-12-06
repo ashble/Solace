@@ -1,50 +1,5 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reports - Solace Admin</title>
-  <!-- Google Fonts: Rufina, Istok Web, Oxanium, Roboto, Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Istok+Web:wght@400;700&family=Oxanium:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Rufina:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
-</head>
-<body class="dashboard-body">
-  <div class="app-layout">
-    <!-- ==========================================
-         LEFT NAVBAR: Color #D8C6E5, Rufina 20px, Icons 30x30
-         ========================================== -->
-    {% set role = "admin" %}{% include "dashboard-sidebar.html" %}
-
-    <!-- ==========================================
-         MAIN CONTENT: Reports Table
-         ========================================== -->
-    <main class="main-content">
-      <!-- Top Bar -->
-      <header class="page-header">
-        <div class="header-title-group">
-          <div class="title-icon-badge">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/></svg>
-          </div>
-          <!-- Title: Roboto 30 -->
-          <h1 class="reports-page-title">Reports</h1>
-        </div>
-
-        <div class="profile-chip">
-          <div class="profile-chip-avatar">A</div>
-          <div class="profile-info">
-            <span class="user-name">{{ user.display_name }}</span>
-            <span class="user-role">Administrator</span>
-          </div>
-        </div>
-      </header>
-      <section class="admin-table-card">
-        <p class="welcome-subtitle">Reports are unavailable in this release.</p>
-        <a href="{{ url_for('admin.admin_dashboard') }}" class="check-pill-btn">Back to Dashboard</a>
-      </section>
-    </main>
-  </div>
-</body>
-</html>
+{% extends "feature-placeholder.html" %}
+{% block page_header %}
+  {% from 'dashboard-page-header.html' import page_header %}
+  {{ page_header(feature_title, user, 'Reports are unavailable in this release.') }}
+{% endblock %}

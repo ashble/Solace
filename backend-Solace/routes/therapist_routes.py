@@ -10,6 +10,7 @@ from appointment_times import appointment_sort_key, display_appointment_date
 from extensions import db
 from models.account import Appointment
 from profiles import saved_profile
+from routes.chat_routes import render_chat
 
 therapist_bp = Blueprint("therapist", __name__)
 
@@ -82,4 +83,41 @@ def therapist_appointments():
     return render_template(
         "appointments.html", role="therapist", active_page="appointments",
         appointments=appointments, stats=stats, user=account_display(account),
+    )
+
+
+@therapist_bp.get("/therapist/clients")
+@account_required("therapist")
+def clients():
+    account = current_user()
+    clients_by_id = {}
+    for appointment in reversed(assigned_appointments(account)):
+        client = clients_by_id.setdefault(appointment["client_id"], {
+            "name": appointment["client"],
+            "date": appointment["display_date"],
+            "time": appointment["time"],
+            "status": appointment["status"],
+            "appointment_count": 0,
+        })
+        client["appointment_count"] += 1
+    return render_template(
+        "therapist-clients.html", role="therapist", user=account_display(account),
+        clients=clients_by_id.values(),
+    )
+
+
+@therapist_bp.get("/therapist/chats")
+@account_required("therapist")
+def chat():
+    return render_chat()
+
+
+@therapist_bp.get("/therapist/availability", endpoint="availability", defaults={"title": "Availability"})
+@therapist_bp.get("/therapist/verification", endpoint="verification_status", defaults={"title": "Verification Status"})
+@therapist_bp.get("/therapist/reports", endpoint="reports", defaults={"title": "Reports"})
+@therapist_bp.get("/therapist/settings/privacy", endpoint="privacy", defaults={"title": "Privacy"})
+@account_required("therapist")
+def therapist_placeholder(title):
+    return render_template(
+        "feature-placeholder.html", role="therapist", user=account_display(current_user()), feature_title=title,
     )
