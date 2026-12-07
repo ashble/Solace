@@ -6,64 +6,69 @@
   --glass: rgba(255, 255, 255, .55);
   --band: rgba(196, 170, 226, .45);
 }
+
+/* 1rem = 10px at the 719x512 Figma frame. It follows whichever is smaller,
+   width or height, so text grows with the window but never balloons. */
+html { font-size: clamp(11px, min(1.39vw, 1.95vh), 20px); }
+
 * { box-sizing: border-box; margin: 0; }
 body {
   min-height: 100vh;
   display: flex; flex-direction: column;
   font-family: "Inter", sans-serif;
   color: var(--ink);
-  background: #a98bd0 url("../img/frontpage.png") center / cover no-repeat;
+  background: #a98bd0 url("../img/frontpage.png") center 60% / cover no-repeat;
 }
 
 /* ---------- header ---------- */
 header {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  padding: 26px clamp(20px, 5vw, 72px);
+  padding: 2.6rem 5vw;
 }
-.logo img { display: block; width: clamp(110px, 12vw, 170px); height: auto; }
+.logo img { display: block; width: 11.5rem; height: auto; }
 nav {
-  display: flex; gap: 6px; padding: 5px;
+  display: flex; gap: .3em; padding: .3em; font-size: 1.05rem;
   border-radius: 999px; background: var(--glass);
   border: 1px solid rgba(255, 255, 255, .8);
   backdrop-filter: blur(8px);
   box-shadow: 0 2px 8px rgba(80, 50, 120, .25);
 }
 nav a, .signin {
-  padding: 9px 26px; border-radius: 999px;
-  font-size: 14px; font-weight: 500; color: var(--plum); text-decoration: none;
+  padding: .5em 2.1em; border-radius: 999px;
+  font-size: 1em; line-height: 1.2; font-weight: 500; color: var(--plum); text-decoration: none;
 }
 nav a:hover { background: rgba(255, 255, 255, .5); }
 nav a.active, .signin { background: var(--butter); box-shadow: 0 2px 6px rgba(80, 50, 120, .2); }
-.signin { justify-self: end; }
+.signin { justify-self: end; font-size: 1.05rem; }
 a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
 /* ---------- hero ---------- */
 main {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center;
-  padding: 2vh clamp(20px, 4vw, 64px) 6vh;
+  padding: 0 4vw 4rem;
 }
 h1 {
   font-family: "Playfair Display", serif; font-weight: 400;
-  font-size: clamp(30px, 4.3vw, 64px); line-height: 1.28; max-width: 15.5em;
+  font-size: 3.1rem; line-height: 1.28; max-width: 15.5em;
   text-shadow: 0 2px 18px rgba(70, 40, 110, .4);
 }
 .divider {
   display: flex; align-items: center; justify-content: center;
-  gap: 18px; width: min(560px, 80%); margin-top: 4vh;
+  gap: 1.8rem; width: 34rem; max-width: 80%; margin-top: 2.4rem;
 }
 .divider span { flex: 1; height: 1px; background: #f3d98f; }
-.divider img { width: 30px; height: 30px; }
+.divider img { width: 2.6rem; height: 2.6rem; }
 .lead {
-  margin-top: 4vh; max-width: 34em;
-  font-size: clamp(13px, 1.05vw, 16px); line-height: 1.6; color: #fff;
+  margin-top: 2.2rem; max-width: 36rem;
+  font-size: 1.1rem; line-height: 1.5; color: #fff;
   text-shadow: 0 1px 8px rgba(70, 40, 110, .4);
 }
-.actions { margin-top: 6vh; }
+.actions { margin-top: 3.2rem; }
 .btn {
-  display: inline-flex; align-items: center; gap: 12px;
-  padding: 13px 34px; border-radius: 999px;
-  font-size: 14px; font-weight: 500; color: var(--plum); text-decoration: none;
+  display: inline-flex; align-items: center; gap: .8em;
+  padding: .75em 2.8em; border-radius: 999px;
+  font-size: 1.05rem; line-height: 1.2; font-weight: 500; color: var(--plum); text-decoration: none;
   box-shadow: 0 3px 10px rgba(80, 50, 120, .3);
 }
 .btn-primary { background: var(--butter); }
@@ -71,27 +76,27 @@ h1 {
 
 /* ---------- footer band ---------- */
 footer {
-  display: grid; grid-template-columns: 1.7fr 1fr; gap: clamp(24px, 5vw, 80px);
-  padding: 22px clamp(20px, 5vw, 72px);
+  display: grid; grid-template-columns: 1.7fr 1fr; gap: 5vw;
+  padding: 1.8rem 5vw;
   background: var(--band);
   backdrop-filter: blur(6px);
   color: var(--plum);
 }
 footer h2 {
   font-family: "Playfair Display", serif; font-weight: 500;
-  font-size: clamp(16px, 1.5vw, 22px); text-transform: uppercase; letter-spacing: .02em;
-  margin-bottom: 8px; color: var(--plum);
+  font-size: 1.5rem; text-transform: uppercase; letter-spacing: .02em;
+  margin-bottom: .8rem; color: var(--plum);
 }
 footer h3 {
   font-family: "Playfair Display", serif; font-weight: 500;
-  font-size: clamp(12px, 1vw, 14px); color: var(--plum);
+  font-size: 1.05rem; color: var(--plum);
 }
-footer p, footer a, footer span { font-size: clamp(10px, .8vw, 12px); line-height: 1.5; color: var(--plum); text-decoration: none; }
-footer ul { list-style: none; padding: 0; display: grid; gap: 14px; }
-.services ul { grid-template-columns: repeat(3, 1fr); gap: clamp(16px, 3vw, 40px); }
-.contacts ul { grid-template-columns: repeat(3, auto); justify-content: start; gap: clamp(14px, 2vw, 28px); align-items: center; }
-.contacts li { display: flex; align-items: center; gap: 8px; }
-.contacts img { width: 16px; height: 16px; flex: none; }
+footer p, footer a, footer span { font-size: .85rem; line-height: 1.5; color: var(--plum); text-decoration: none; }
+footer ul { list-style: none; padding: 0; display: grid; gap: 1.4rem; }
+.services ul { grid-template-columns: repeat(3, 1fr); gap: 3vw; }
+.contacts ul { grid-template-columns: repeat(3, auto); justify-content: start; gap: 2vw; align-items: center; }
+.contacts li { display: flex; align-items: center; gap: .8rem; }
+.contacts img { width: 1.4rem; height: 1.4rem; flex: none; }
 footer a:hover { text-decoration: underline; }
 
 /* ---------- responsive ---------- */
@@ -99,10 +104,15 @@ footer a:hover { text-decoration: underline; }
   footer { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
+  html { font-size: 14px; }
+  body { min-height: 100vh; }
   .desktop-br { display: none; }
-  header { grid-template-columns: 1fr auto; row-gap: 14px; }
+  h1 { font-size: 2.3rem; }
+  .logo img { width: 9rem; }
+  header { grid-template-columns: 1fr auto; row-gap: 1.4rem; padding: 2rem 20px; }
   nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
-  nav a { padding: 8px 14px; }
+  nav a { padding: .6rem 1.2rem; }
   main { padding: 4vh 20px 6vh; }
+  .lead { font-size: 1rem; }
   .services ul, .contacts ul { grid-template-columns: 1fr; }
 }
