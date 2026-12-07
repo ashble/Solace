@@ -3,6 +3,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/search-therapist.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/schedule.css') }}">
 
 <h1>Search Therapist</h1>
 <p class="sub">Browse verified professionals — active online therapists appear first</p>
@@ -74,7 +75,13 @@
           Contact for session fee
         {% endif %}
       </div>
-      <button class="book-session-btn" type="button" data-therapist-id="{{ therapist.id }}">Book Session</button>
+      <button class="book-session-btn" type="button"
+        data-therapist-id="{{ therapist.id }}"
+        data-therapist-name="{{ therapist.name }}"
+        data-therapist-title="{{ therapist.title }}"
+        data-therapist-specialties="{{ therapist.specialties|join(' · ') }}"
+        data-session-types='{{ therapist.allowed_session_types|tojson }}'
+        data-has-office="{{ '1' if therapist.has_office else '0' }}">Book Appointment</button>
     </div>
   </article>
   {% else %}
@@ -95,14 +102,449 @@
   </div>
   {% endif %}
 </section>
+
+<!-- Client Schedule Floating Modal -->
+<dialog class="schedule-modal" id="clientScheduleModal" aria-labelledby="schedModalTitle">
+  <div class="schedule-modal-head">
+    <div>
+      <h2 id="schedModalTitle">Schedule Appointment</h2>
+      <p class="sub" id="schedModalSubtitle" style="margin-top:2px;">Select an available date and time range (Asia/Manila).</p>
+    </div>
+    <button type="button" class="schedule-modal-close" id="closeScheduleModalBtn" aria-label="Close schedule modal">×</button>
+  </div>
+
+  <div id="schedModalBody">
+    <div class="booking-picker schedule-modal-picker">
+      <section class="panel calendar-card">
+        <div class="calendar-header">
+          <h3 class="card-title" id="schedCalTitle">—</h3>
+          <div class="calendar-arrows">
+            <button class="calendar-arrow" id="schedPrevMonth" type="button" aria-label="Previous Month">
+              <svg class="calendar-arrow-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+              </svg>
+            </button>
+            <button class="calendar-arrow" id="schedNextMonth" type="button" aria-label="Next Month">
+              <svg class="calendar-arrow-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div class="calendar-days" id="schedCalGrid" role="grid" aria-label="Schedule calendar"></div>
+      </section>
+
+      <section class="panel time-card">
+        <h3 class="card-title time-card-title" id="schedSelectedDateLabel">Select Time</h3>
+
+        <div class="time-range-grid">
+          <div class="time-range-field">
+            <label for="schedFromSelect">From</label>
+            <select id="schedFromSelect" class="solace-select" aria-label="From time"></select>
+          </div>
+          <div class="time-range-field">
+            <label for="schedToSelect">To</label>
+            <select id="schedToSelect" class="solace-select" aria-label="To time"></select>
+          </div>
+        </div>
+
+        <div class="time-range-meta">
+          <span id="schedSelectedRangeText">Select a date and time</span>
+          <span class="time-range-duration" id="schedDurationText">—</span>
+        </div>
+
+        <p class="time-range-notice" id="schedTimeNotice" role="status" aria-live="polite"></p>
+
+        <div class="session-type-section">
+          <div class="session-type-header">
+            <span class="session-type-heading">Session Type</span>
+            <span class="session-type-note" id="schedSessionTypeNote" hidden>Online only (no office listed)</span>
+          </div>
+          <div class="session-type-options" id="schedSessionTypeOptions" role="radiogroup" aria-label="Session Type"></div>
+        </div>
+
+        <div style="margin-top:18px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="modal-button modal-button-cancel" id="schedCancelBtn">Cancel</button>
+          <button type="button" class="request-button" id="schedConfirmBtn" disabled>Confirm Appointment</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="schedSuccessView" hidden style="text-align:center;padding:24px 12px;">
+    <div class="modal-success-icon" style="margin:0 auto 14px;">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+    </div>
+    <h3 class="modal-title">Request Submitted!</h3>
+    <p class="modal-text" id="schedSuccessText" style="margin-bottom:18px;"></p>
+    <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+      <a class="modal-button modal-button-primary" href="/client" style="text-decoration:none;display:inline-flex;align-items:center;">Back to Dashboard</a>
+      <button type="button" class="modal-button modal-button-cancel" id="schedSuccessCloseBtn">Close</button>
+    </div>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block js %}
+<script src="{{ url_for('static', filename='js/client-schedule-picker.js') }}"></script>
 <script>
 (function () {
+  const P = window.SolaceSchedulePicker;
+  const schedModal = document.getElementById('clientScheduleModal');
+  const closeSchedBtn = document.getElementById('closeScheduleModalBtn');
+  const schedCancelBtn = document.getElementById('schedCancelBtn');
+  const schedConfirmBtn = document.getElementById('schedConfirmBtn');
+  const schedSuccessCloseBtn = document.getElementById('schedSuccessCloseBtn');
+  const schedModalBody = document.getElementById('schedModalBody');
+  const schedSuccessView = document.getElementById('schedSuccessView');
+  const schedSuccessText = document.getElementById('schedSuccessText');
+  const schedModalTitle = document.getElementById('schedModalTitle');
+  const schedModalSubtitle = document.getElementById('schedModalSubtitle');
+  const schedCalTitle = document.getElementById('schedCalTitle');
+  const schedCalGrid = document.getElementById('schedCalGrid');
+  const schedPrevBtn = document.getElementById('schedPrevMonth');
+  const schedNextBtn = document.getElementById('schedNextMonth');
+  const schedDateLabel = document.getElementById('schedSelectedDateLabel');
+  const schedFromSelect = document.getElementById('schedFromSelect');
+  const schedToSelect = document.getElementById('schedToSelect');
+  const schedRangeText = document.getElementById('schedSelectedRangeText');
+  const schedDurationText = document.getElementById('schedDurationText');
+  const schedTimeNotice = document.getElementById('schedTimeNotice');
+  const schedSessionTypeOptions = document.getElementById('schedSessionTypeOptions');
+  const schedSessionTypeNote = document.getElementById('schedSessionTypeNote');
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  let activeTherapist = null;
+  let lastFocusEl = null;
+  let viewYear = today.getFullYear();
+  let viewMonth = today.getMonth();
+  let selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  let monthBlockedDates = new Set();
+  let availableWeekdays = new Set();
+  let monthCalendarLoaded = false;
+  let freeIntervals = [];
+  let selectedFrom = null;
+  let selectedTo = null;
+  let selectedSessionType = 'Video Call';
+
+  function setNotice(msg, isError) {
+    if (!schedTimeNotice) return;
+    schedTimeNotice.textContent = msg || '';
+    schedTimeNotice.classList.toggle('is-error', Boolean(isError));
+  }
+
+  function updateRangeSummary() {
+    if (selectedFrom !== null && selectedTo !== null && selectedTo > selectedFrom) {
+      const dur = selectedTo - selectedFrom;
+      schedRangeText.textContent = P.minutesToLabel(selectedFrom) + ' – ' + P.minutesToLabel(selectedTo);
+      schedDurationText.textContent = P.formatDuration(dur);
+      schedConfirmBtn.disabled = false;
+    } else {
+      schedRangeText.textContent = 'No available time selected';
+      schedDurationText.textContent = '—';
+      schedConfirmBtn.disabled = true;
+    }
+  }
+
+  function refreshToDropdown(preferredTo) {
+    const toOptions = P.buildToOptions(freeIntervals, selectedFrom);
+    const defaultTo = preferredTo || (selectedFrom !== null ? selectedFrom + 60 : null);
+    const hasDefault = toOptions.some((o) => o.value === defaultTo);
+    selectedTo = P.populateSelect(schedToSelect, toOptions, hasDefault ? defaultTo : null);
+    updateRangeSummary();
+  }
+
+  function renderTimeDropdowns(availData) {
+    const iso = P.toIsoDate(selectedDate);
+    freeIntervals = P.computeFreeIntervals(availData, iso);
+    const fromOptions = P.buildFromOptions(freeIntervals);
+    if (!fromOptions.length) {
+      P.populateSelect(schedFromSelect, [], null);
+      P.populateSelect(schedToSelect, [], null);
+      selectedFrom = null;
+      selectedTo = null;
+      if (availData && availData.is_blocked_date) {
+        setNotice('This date is marked unavailable by the therapist.', false);
+      } else if (availData && !availData.availability_configured) {
+        setNotice('This therapist has not configured weekly availability yet.', false);
+      } else {
+        setNotice('No open 15-minute intervals on this date. Please choose another date.', false);
+      }
+      updateRangeSummary();
+      return;
+    }
+    setNotice('', false);
+    selectedFrom = P.populateSelect(schedFromSelect, fromOptions, selectedFrom);
+    refreshToDropdown(null);
+  }
+
+  function renderModalCalendar() {
+    if (!schedCalTitle || !schedCalGrid) return;
+    schedCalTitle.textContent = P.formatMonthTitle(viewYear, viewMonth);
+    schedCalGrid.textContent = '';
+
+    const firstWeekday = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    for (let i = 0; i < firstWeekday; i++) {
+      const blank = document.createElement('span');
+      blank.className = 'calendar-day-empty';
+      schedCalGrid.appendChild(blank);
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(viewYear, viewMonth, day);
+      const iso = P.toIsoDate(date);
+      const pyWeekday = (date.getDay() + 6) % 7;
+      const isBlocked = monthBlockedDates.has(iso);
+      const isWeekdayOff = monthCalendarLoaded && !availableWeekdays.has(pyWeekday);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calendar-day';
+      btn.textContent = String(day);
+      if (date < today) {
+        btn.disabled = true;
+        btn.setAttribute('aria-label', iso + ' — Past date');
+      } else if (isBlocked || isWeekdayOff) {
+        btn.disabled = true;
+        btn.classList.add('is-unavailable');
+        if (isBlocked) btn.classList.add('is-blocked-date');
+        btn.setAttribute('aria-label', iso + ' — Unavailable');
+      } else {
+        if (P.sameDay(date, selectedDate)) {
+          btn.classList.add('is-selected');
+          btn.setAttribute('aria-pressed', 'true');
+        }
+        btn.setAttribute('aria-label', iso + ' — Available');
+      }
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        selectedDate = date;
+        selectedFrom = null;
+        selectedTo = null;
+        renderModalCalendar();
+        loadModalDayAvailability();
+      });
+      schedCalGrid.appendChild(btn);
+    }
+    if (schedPrevBtn) {
+      schedPrevBtn.disabled =
+        viewYear < today.getFullYear() ||
+        (viewYear === today.getFullYear() && viewMonth <= today.getMonth());
+    }
+  }
+
+  async function loadModalMonthCalendar() {
+    if (!activeTherapist) return;
+    const monthParam = viewYear + '-' + String(viewMonth + 1).padStart(2, '0');
+    try {
+      const res = await fetch(
+        `/api/therapists/${encodeURIComponent(activeTherapist.id)}/availability/calendar?month=${encodeURIComponent(monthParam)}`,
+        { credentials: 'same-origin' }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        monthBlockedDates = new Set(data.blocked_dates || []);
+        availableWeekdays = data.availability_configured ? new Set(data.available_weekdays || []) : new Set();
+        monthCalendarLoaded = true;
+      }
+    } catch (err) {
+      console.error('Calendar load failed:', err);
+    }
+    renderModalCalendar();
+  }
+
+  async function loadModalDayAvailability() {
+    if (!activeTherapist) return;
+    const iso = P.toIsoDate(selectedDate);
+    if (schedDateLabel) schedDateLabel.textContent = 'Select Time · ' + P.formatDateLong(selectedDate);
+    try {
+      const res = await fetch(
+        `/api/therapists/${encodeURIComponent(activeTherapist.id)}/availability?date=${encodeURIComponent(iso)}`,
+        { credentials: 'same-origin' }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        renderTimeDropdowns(data);
+        return;
+      }
+    } catch (err) {
+      console.error('Day availability load failed:', err);
+    }
+    renderTimeDropdowns(null);
+  }
+
+  function renderSessionTypePills(types, hasOffice) {
+    schedSessionTypeOptions.textContent = '';
+    const allowed = Array.isArray(types) && types.length ? types : ['Video Call', 'Chat'];
+    selectedSessionType = allowed[0];
+    if (schedSessionTypeNote) schedSessionTypeNote.hidden = Boolean(hasOffice);
+    allowed.forEach((st, idx) => {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'session-type-pill' + (idx === 0 ? ' is-selected' : '');
+      pill.dataset.sessionType = st;
+      pill.setAttribute('aria-pressed', idx === 0 ? 'true' : 'false');
+      pill.textContent = st;
+      pill.addEventListener('click', () => {
+        selectedSessionType = st;
+        schedSessionTypeOptions.querySelectorAll('.session-type-pill').forEach((el) => {
+          const isSel = el === pill;
+          el.classList.toggle('is-selected', isSel);
+          el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        });
+      });
+      schedSessionTypeOptions.appendChild(pill);
+    });
+  }
+
+  function openClientScheduleModal(therapistData, triggerEl) {
+    if (!schedModal || !therapistData) return;
+    lastFocusEl = triggerEl || document.activeElement;
+    activeTherapist = therapistData;
+    selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    viewYear = selectedDate.getFullYear();
+    viewMonth = selectedDate.getMonth();
+    selectedFrom = null;
+    selectedTo = null;
+    monthCalendarLoaded = false;
+
+    schedModalBody.hidden = false;
+    schedSuccessView.hidden = true;
+    schedModalTitle.textContent = 'Schedule with ' + therapistData.name;
+    schedModalSubtitle.textContent =
+      (therapistData.title || 'Licensed Therapist') +
+      (therapistData.specialties ? ' · ' + therapistData.specialties : '') +
+      ' (Asia/Manila)';
+
+    renderSessionTypePills(therapistData.sessionTypes, therapistData.hasOffice);
+    if (!schedModal.open) schedModal.showModal();
+    if (window.initSolaceDropdowns) window.initSolaceDropdowns(schedModal);
+    renderModalCalendar();
+    loadModalMonthCalendar();
+    loadModalDayAvailability();
+    closeSchedBtn?.focus();
+  }
+
+  function closeClientScheduleModal() {
+    if (schedModal?.open) schedModal.close();
+  }
+
+  schedModal?.addEventListener('close', () => {
+    if (lastFocusEl && typeof lastFocusEl.focus === 'function') {
+      lastFocusEl.focus();
+    }
+  });
+
+  schedModal?.addEventListener('click', (e) => {
+    if (e.target === schedModal) closeClientScheduleModal();
+  });
+
+  closeSchedBtn?.addEventListener('click', closeClientScheduleModal);
+  schedCancelBtn?.addEventListener('click', closeClientScheduleModal);
+  schedSuccessCloseBtn?.addEventListener('click', closeClientScheduleModal);
+
+  schedPrevBtn?.addEventListener('click', () => {
+    viewMonth -= 1;
+    if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
+    loadModalMonthCalendar();
+  });
+
+  schedNextBtn?.addEventListener('click', () => {
+    viewMonth += 1;
+    if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
+    loadModalMonthCalendar();
+  });
+
+  schedFromSelect?.addEventListener('change', () => {
+    const val = parseInt(schedFromSelect.value, 10);
+    selectedFrom = Number.isNaN(val) ? null : val;
+    refreshToDropdown(null);
+  });
+
+  schedToSelect?.addEventListener('change', () => {
+    const val = parseInt(schedToSelect.value, 10);
+    selectedTo = Number.isNaN(val) ? null : val;
+    updateRangeSummary();
+  });
+
+  schedConfirmBtn?.addEventListener('click', async () => {
+    if (!activeTherapist || selectedFrom === null || selectedTo === null || selectedTo <= selectedFrom) return;
+    const duration = selectedTo - selectedFrom;
+    const scheduledAt = P.minutesToIsoDateTime(selectedDate, selectedFrom);
+    schedConfirmBtn.disabled = true;
+    setNotice('', false);
+    try {
+      const headers = await P.csrfHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify({
+          therapist_id: activeTherapist.id,
+          scheduled_at: scheduledAt,
+          duration_minutes: duration,
+          session_type: selectedSessionType,
+        }),
+      });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice(data.error || 'Could not submit appointment request.', true);
+        await loadModalDayAvailability();
+        return;
+      }
+      schedSuccessText.textContent =
+        'Your ' +
+        P.formatDuration(duration) +
+        ' ' +
+        selectedSessionType +
+        ' request with ' +
+        activeTherapist.name +
+        ' on ' +
+        P.formatDateLong(selectedDate) +
+        ' (' +
+        P.minutesToLabel(selectedFrom) +
+        ' – ' +
+        P.minutesToLabel(selectedTo) +
+        ') has been sent.';
+      schedModalBody.hidden = true;
+      schedSuccessView.hidden = false;
+    } catch (err) {
+      setNotice(err.message || 'Could not submit appointment request.', true);
+    } finally {
+      if (selectedFrom !== null && selectedTo !== null && selectedTo > selectedFrom) {
+        schedConfirmBtn.disabled = false;
+      }
+    }
+  });
+
   document.querySelectorAll('.book-session-btn[data-therapist-id]').forEach((button) => {
     button.addEventListener('click', () => {
-      window.location.href = `/schedule?therapist_id=${encodeURIComponent(button.dataset.therapistId)}`;
+      let sessionTypes = ['Video Call', 'Chat'];
+      try {
+        sessionTypes = JSON.parse(button.dataset.sessionTypes || '[]');
+      } catch (_) {}
+      openClientScheduleModal(
+        {
+          id: Number(button.dataset.therapistId),
+          name: button.dataset.therapistName || 'Therapist',
+          title: button.dataset.therapistTitle || 'Licensed Therapist',
+          specialties: button.dataset.therapistSpecialties || '',
+          sessionTypes,
+          hasOffice: button.dataset.hasOffice === '1',
+        },
+        button
+      );
     });
   });
 

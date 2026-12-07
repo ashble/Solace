@@ -35,8 +35,8 @@
           <span class="fact-value">{{ profile.availability }}</span>
         </div>
         <div class="fact-row">
-          <span class="fact-label">Session Format</span>
-          <span class="fact-value">{{ profile.session_format }}</span>
+          <span class="fact-label">Service Modality</span>
+          <span class="fact-value">{{ profile.session_format if profile.session_format in ['Chat and Video', 'Video only', 'Chat only'] else 'Chat and Video' }}</span>
         </div>
       </div>
     </div>
@@ -133,23 +133,46 @@
     </div>
 
     <div class="form-field">
+      <label for="profileEmail">Account Email</label>
+      <input id="profileEmail" type="email" name="email" value="{{ profile.email }}" required>
+    </div>
+
+    <div class="form-field">
       <label for="profileTitle">Professional Title</label>
       <input id="profileTitle" type="text" name="title" value="{{ profile.title }}">
     </div>
 
     <div class="form-field">
-      <label for="profileEducation">Education</label>
+      <label for="profileEducation">Education{% if is_verified_therapist %} (Verified · Read-Only){% endif %}</label>
+      {% if is_verified_therapist %}
+      <input id="profileEducation" type="text" value="{{ profile.education }}" readonly disabled>
+      {% else %}
       <input id="profileEducation" type="text" name="education" value="{{ profile.education }}">
+      {% endif %}
     </div>
 
     <div class="form-field">
-      <label for="profileCerts">Qualifications</label>
+      <label for="profileCerts">Qualifications{% if is_verified_therapist %} (Verified · Read-Only){% endif %}</label>
+      {% if is_verified_therapist %}
+      <input id="profileCerts" type="text" value="{{ profile.certifications }}" readonly disabled>
+      {% else %}
       <input id="profileCerts" type="text" name="certifications" value="{{ profile.certifications }}">
+      {% endif %}
     </div>
 
     <div class="form-field">
       <label for="profileSpecialty">Specialty</label>
       <input id="profileSpecialty" type="text" name="specialty" value="{{ profile.specialty }}">
+    </div>
+
+    <div class="form-field">
+      <label for="profileModality">Service Modality</label>
+      {% set current_modality = profile.session_format if profile.session_format in ['Chat and Video', 'Video only', 'Chat only'] else 'Chat and Video' %}
+      <select id="profileModality" name="session_format" class="solace-select">
+        <option value="Chat and Video" {{ 'selected' if current_modality == 'Chat and Video' }}>Chat and Video</option>
+        <option value="Video only" {{ 'selected' if current_modality == 'Video only' }}>Video only</option>
+        <option value="Chat only" {{ 'selected' if current_modality == 'Chat only' }}>Chat only</option>
+      </select>
     </div>
 
     <div class="form-field">

@@ -2,47 +2,399 @@
 {% block title %}Therapist Dashboard{% endblock %}
 
 {% block content %}
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+/* ==========================================================
+   SOLACE – Therapist dashboard, sized to the Figma frame.
+   Figma frame = calc(1440 * var(--u)) wide, so every pixel value below is the
+   mockup measurement x2 (the mockup PNG is exported at 50%).
+   Everything is scoped under .dash.
+   ========================================================== */
+.dash {
+  --d-plum: #5A4763;
+  --d-text: #3B2F45;
+  --d-muted: #A793BD;
+  --d-lav: #D7BCE8;
+  --d-lav-soft: #EDE1F7;
+  --d-yellow: #F7E8B2;
+  --d-line: #BBAFC6;
+  --d-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --d-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --d-shadow: 0 4px 6px rgba(74, 53, 96, .16);
+  --u: clamp(0.8px, calc(100vw / 1440), 1.6px);   /* 1 Figma pixel; the page scales with the window like the 1440px frame */
+  width: 100%;
+  max-width: none;          /* stretch to the full content area, like the client dashboard */
+  margin: 0;
+  font-family: var(--d-sans);
+  color: var(--d-text);
+}
+.dash *, .dash *::before, .dash *::after { box-sizing: border-box; }
+.dash h1, .dash h2, .dash h3 { text-transform: none; letter-spacing: normal; margin: 0; }
+
+/* The base layout caps .main-content at 1200px; lift it on this page so the design can scale */
+.main-content:has(.dash) { max-width: none; }
+
+/* ---------- Heading ---------- */
+.dash h1 { font: 400 calc(40 * var(--u))/calc(48 * var(--u)) var(--d-serif); color: var(--d-plum); }
+.dash .sub { font: 400 calc(15 * var(--u))/calc(20 * var(--u)) var(--d-sans); color: var(--d-muted); margin: calc(4 * var(--u)) 0 calc(48 * var(--u)) calc(26 * var(--u)); }
+
+/* ---------- Shared white panel ---------- */
+.dash .panel, .dash .upcoming {
+  background: #fff;
+  border: 1px solid var(--d-line);
+  border-radius: calc(24 * var(--u));
+  box-shadow: var(--d-shadow);
+}
+
+/* ---------- Upcoming appointment (1010 x 126) ---------- */
+.dash .upcoming {
+  display: flex; align-items: center; justify-content: space-between; gap: calc(20 * var(--u));
+  min-height: calc(126 * var(--u));
+  padding: calc(20 * var(--u)) calc(52 * var(--u)) calc(26 * var(--u)) calc(28 * var(--u));
+  margin-bottom: calc(44 * var(--u));
+  color: inherit; text-decoration: none;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.dash .upcoming:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(74, 53, 96, .2); }
+.dash .upcoming h2 { font: 400 calc(22 * var(--u))/calc(28 * var(--u)) var(--d-serif); color: var(--d-plum); margin-bottom: calc(12 * var(--u)); }
+.dash .upcoming p { font: 400 calc(15 * var(--u))/calc(20 * var(--u)) var(--d-sans); color: var(--d-text); margin: 0; }
+.dash .upcoming p + p { font-size: calc(13 * var(--u)); color: var(--d-muted); }
+.dash .upcoming .arrow { font-size: calc(40 * var(--u)); line-height: 1; color: var(--d-lav); }
+
+/* ---------- Calendar + Today (962 wide: 558 | 66 gap | 338) ---------- */
+.dash .therapist-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 558fr) minmax(0, 338fr);
+  column-gap: calc(66 * var(--u));
+  align-items: stretch;
+  width: 95.25%;            /* Figma: 962 / 1010 of the Upcoming card's width */
+  margin-bottom: calc(44 * var(--u));
+}
+.dash .panel { padding: 0 calc(30 * var(--u)); }
+
+/* Calendar panel (306 tall with 5 rows) */
+.dash .cal-head { display: flex; align-items: center; gap: calc(14 * var(--u)); height: calc(36 * var(--u)); margin: calc(18 * var(--u)) 0 calc(8 * var(--u)); }
+.dash .cal-icon { width: calc(32 * var(--u)); height: calc(32 * var(--u)); flex: none; display: block; }
+.dash .cal-head h2, .dash .today-panel h2 { font: 400 calc(20 * var(--u))/calc(28 * var(--u)) var(--d-serif); color: var(--d-plum); }
+.dash .cal-nav { margin-left: auto; display: flex; align-items: center; gap: calc(14 * var(--u)); }
+.dash .cal-month {
+  width: calc(136 * var(--u)); height: calc(24 * var(--u));
+  text-align: center; border-radius: calc(999 * var(--u));
+  background: var(--d-lav); color: var(--d-plum);
+  font: 400 calc(13 * var(--u))/calc(24 * var(--u)) var(--d-sans);
+}
+.dash .cal-arrow {
+  width: calc(24 * var(--u)); height: calc(24 * var(--u)); padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--d-lav); color: var(--d-plum);
+  font-size: calc(17 * var(--u)); line-height: 1; cursor: pointer;
+}
+.dash .cal-arrow:hover { filter: brightness(.94); }
+
+.dash .cal-grid {
+  display: grid; grid-template-columns: repeat(7, 1fr);
+  background: #FCFAFE; border-radius: calc(18 * var(--u)); overflow: hidden;
+  margin-bottom: calc(8 * var(--u));
+}
+.dash .cal-dow { height: calc(36 * var(--u)); display: grid; place-items: center; font: 400 calc(14 * var(--u)) var(--d-sans); color: var(--d-plum); }
+.dash .cal-cell {
+  position: relative; height: calc(40 * var(--u)); width: 100%; margin: 0;
+  display: grid; place-items: center;
+  border: 0; border-top: 1px solid #EFE7F6; border-left: 1px solid #EFE7F6;
+  background: transparent; font: 400 calc(16 * var(--u)) var(--d-sans); color: var(--d-text); cursor: pointer;
+}
+.dash .cal-cell:nth-child(7n + 8) { border-left: 0; }
+.dash .cal-cell span { width: calc(30 * var(--u)); height: calc(30 * var(--u)); display: grid; place-items: center; border-radius: 50%; }
+.dash .cal-cell.muted { color: #C9BFD3; }
+.dash .cal-cell:hover span { background: var(--d-lav-soft); }
+.dash .cal-cell.blocked span { background: var(--d-yellow); }
+.dash .cal-cell.selected span { background: #A06CC0; color: #fff; }
+.dash .cal-cell.has-appt::after {
+  content: ""; position: absolute; bottom: 1px; left: 50%;
+  width: calc(5 * var(--u)); height: calc(5 * var(--u)); margin-left: -2.5px; border-radius: 50%; background: #A06CC0;
+}
+
+/* Today's schedule panel */
+.dash .today-panel { padding: 0 calc(38 * var(--u)) calc(24 * var(--u)) calc(32 * var(--u)); align-self: stretch; background: #fff; color: var(--d-text); }
+.dash .today-head { display: flex; align-items: center; justify-content: space-between; gap: calc(14 * var(--u)); height: calc(36 * var(--u)); margin-top: calc(14 * var(--u)); }
+.dash .edit-btn {
+  width: calc(36 * var(--u)); height: calc(36 * var(--u)); padding: 0; margin-left: auto; flex: none;
+  display: block; border: 0; border-radius: 50%; background: transparent; cursor: pointer;
+  transition: transform .15s ease, filter .15s ease;
+}
+.dash .edit-btn img { width: 100%; height: 100%; display: block; }   /* edit.png already includes the lavender circle */
+.dash .edit-btn:hover { filter: brightness(.95); transform: scale(1.05); }
+.dash .today-date {
+  margin-top: 2px; margin-bottom: calc(18 * var(--u));
+  font: 400 calc(11 * var(--u))/calc(20 * var(--u)) var(--d-sans); color: var(--d-text);
+  border-bottom: 1px solid #CFC4DA;
+}
+.dash .slot {
+  display: flex; align-items: center; gap: calc(12 * var(--u));
+  padding: 0 calc(16 * var(--u)); margin-bottom: calc(24 * var(--u));
+  border-radius: calc(14 * var(--u)); font: 400 calc(13 * var(--u)) var(--d-sans); color: var(--d-text);
+}
+.dash .slot img { width: calc(24 * var(--u)); height: calc(24 * var(--u)); flex: none; display: block; }
+.dash .slot small { display: block; font-size: calc(11 * var(--u)); margin-top: 2px; }
+.dash .slot.appt small { color: #6B5A78; }
+.dash .slot.appt  { min-height: calc(40 * var(--u)); padding-top: calc(8 * var(--u)); padding-bottom: calc(8 * var(--u)); background: var(--d-lav-soft); border: 1px solid #D9C7EA; }
+.dash .slot.block { min-height: calc(64 * var(--u)); background: var(--d-yellow); border: 1px solid #E8D88E; }
+.dash .slot.block img { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+.dash .slot-empty { font: 400 calc(13 * var(--u)) var(--d-sans); color: var(--d-muted); }
+
+/* ---------- Appointments list (962 x 208) ---------- */
+.dash .notes { width: 95.25%; min-height: calc(208 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); }
+.dash .notes header {
+  display: flex; justify-content: space-between; align-items: center;
+  height: calc(28 * var(--u)); margin: 0 0 calc(8 * var(--u)); padding: 0;
+  font: 400 calc(18 * var(--u))/calc(28 * var(--u)) var(--d-serif); color: var(--d-plum);
+}
+.dash .notes header span { padding-left: calc(28 * var(--u)); }
+.dash .notes header a { font: 400 calc(12 * var(--u)) var(--d-sans); color: var(--d-text); text-decoration: none; }
+.dash .notes header a:hover { text-decoration: underline; }
+.dash .note { display: flex; align-items: center; justify-content: space-between; height: calc(44 * var(--u)); padding: 0 calc(26 * var(--u)) 0 calc(14 * var(--u)); }
+.dash .note-user { display: flex; align-items: center; gap: calc(10 * var(--u)); }
+.dash .note-avatar { width: calc(28 * var(--u)); height: calc(28 * var(--u)); display: grid; place-items: center; border-radius: 50%; color: var(--d-plum); }
+.dash .note-avatar svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+.dash .note-avatar.c1 { background: #C9B5DF; }
+.dash .note-avatar.c2 { background: #F3C9B8; }
+.dash .note-avatar.c3 { background: #F3E3A6; }
+.dash .note-name { font: 400 calc(15 * var(--u))/calc(18 * var(--u)) var(--d-serif); color: var(--d-text); }
+.dash .note-name small { display: block; font: 400 calc(10 * var(--u))/calc(12 * var(--u)) var(--d-sans); color: #7B688E; }
+.dash .status-chip {
+  width: calc(128 * var(--u)); height: calc(24 * var(--u)); text-align: center; border-radius: calc(999 * var(--u)); background: #fff;
+  font: 400 calc(11 * var(--u))/calc(22 * var(--u)) var(--d-sans); border: 1px solid;
+}
+.dash .status-chip.approved    { color: #5BBE63; border-color: #7ACB80; }
+.dash .status-chip.in-progress { color: #E0C23A; border-color: #EBD560; }
+.dash .status-chip.pending     { color: #E0556B; border-color: #EC7A8B; }
+.dash .notes-empty { font: 400 calc(13 * var(--u)) var(--d-sans); color: var(--d-muted); padding: calc(8 * var(--u)) calc(14 * var(--u)); }
+
+/* ==========================================================
+   EDIT SCHEDULE POP-UP – opened only by the pencil button
+   ========================================================== */
+.dash .edit-btn:focus-visible, .dash .sched-x:focus-visible, .dash .sched-del:focus-visible { outline: 2px solid #A06CC0; outline-offset: 2px; }
+.dash dialog.sched-modal {
+  width: min(calc(660 * var(--u)), calc(100% - calc(28 * var(--u))));
+  max-height: 92vh; overflow: auto;
+  margin: auto; padding: 0;
+  border: 0; border-radius: calc(26 * var(--u));
+  background: #fff; color: var(--d-text);
+  box-shadow: 0 20px 60px rgba(35, 28, 44, .35);
+}
+.dash dialog.sched-modal::backdrop { background: rgba(90, 71, 99, .45); backdrop-filter: blur(2px); }
+.dash dialog.sched-modal[open] { animation: schedIn .18s ease-out; }
+@keyframes schedIn { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+
+.dash .sched-form { padding: calc(28 * var(--u)) calc(34 * var(--u)) calc(24 * var(--u)); }
+.dash .sched-top { display: flex; justify-content: space-between; align-items: flex-start; gap: calc(16 * var(--u)); }
+.dash .sched-top h2 { font: 500 calc(24 * var(--u))/1.2 var(--d-serif); color: var(--d-plum); margin: 0; }
+.dash .sched-top p { font: 400 calc(12 * var(--u)) var(--d-sans); color: var(--d-plum); margin: calc(4 * var(--u)) 0 0; }
+.dash .sched-x {
+  width: calc(32 * var(--u)); height: calc(32 * var(--u)); padding: 0; border: 0; background: transparent;
+  color: var(--d-plum); font-size: calc(34 * var(--u)); line-height: 1; cursor: pointer;
+}
+.dash .sched-x:hover { color: #000; }
+.dash .sched-rule { border: 0; border-top: 2px solid var(--d-lav); margin: calc(12 * var(--u)) 0 calc(20 * var(--u)); }
+
+.dash .sched-cols { display: grid; grid-template-columns: 1fr 1px 1fr; gap: calc(24 * var(--u)); }
+.dash .sched-divider { background: #CFC4DA; }
+.dash .sched-label { display: flex; align-items: center; gap: calc(8 * var(--u)); font: 500 calc(15 * var(--u)) var(--d-serif); color: var(--d-plum); margin: 0 0 calc(8 * var(--u)); }
+.dash .sched-label img, .dash .sched-label svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); flex: none; }
+.dash .sched-block { margin-bottom: calc(22 * var(--u)); }
+
+.dash .sched-date, .dash .sched-input {
+  width: 100%; height: calc(34 * var(--u)); padding: 0 calc(12 * var(--u));
+  border: 1px solid var(--d-lav); border-radius: calc(10 * var(--u)); background: #fff;
+  font: 400 13px var(--d-sans); color: var(--d-text); outline: none;
+}
+.dash .sched-date:focus, .dash .sched-input:focus, .dash .sched-notes:focus { border-color: #A06CC0; box-shadow: 0 0 0 3px rgba(215, 188, 232, .45); }
+
+.dash .sched-times { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(10 * var(--u)); }
+.dash .sched-time {
+  display: flex; align-items: center; gap: calc(10 * var(--u));
+  padding: calc(7 * var(--u)) calc(12 * var(--u)); border: 1px solid var(--d-lav); border-radius: calc(10 * var(--u)); background: #fff;
+}
+.dash .sched-time > img { width: calc(12 * var(--u)); height: calc(12 * var(--u)); flex: none; }
+.dash .sched-time-text { flex: 1; font: 400 calc(12 * var(--u))/1.3 var(--d-sans); color: var(--d-text); }
+.dash .sched-time-text small { display: block; font-size: calc(10 * var(--u)); color: #7B688E; }
+.dash .sched-del { width: calc(24 * var(--u)); height: calc(24 * var(--u)); padding: 0; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; border-radius: calc(6 * var(--u)); }
+.dash .sched-del img { width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+.dash .sched-del:hover { background: var(--d-lav-soft); }
+.dash .sched-none { font: 400 calc(12 * var(--u)) var(--d-sans); color: var(--d-muted); margin: 0; }
+
+.dash .sched-add { display: grid; grid-template-columns: 1fr 1fr; gap: calc(8 * var(--u)); margin-top: calc(12 * var(--u)); }
+.dash .sched-add .sched-input { height: calc(30 * var(--u)); font-size: calc(12 * var(--u)); }
+.dash .sched-add .wide { grid-column: 1 / -1; }
+.dash .sched-add-btn {
+  grid-column: 1 / -1; height: calc(30 * var(--u)); border: 1px dashed #A06CC0; border-radius: calc(10 * var(--u));
+  background: transparent; color: #7B688E; font: 400 calc(12 * var(--u)) var(--d-sans); cursor: pointer;
+}
+.dash .sched-add-btn:hover { background: var(--d-lav-soft); }
+.dash .sched-error { min-height: calc(16 * var(--u)); margin: calc(6 * var(--u)) 0 0; font: 400 calc(11 * var(--u)) var(--d-sans); color: #A13D3D; }
+
+.dash .sched-notes {
+  width: 100%; height: calc(168 * var(--u)); resize: none; padding: calc(10 * var(--u)) calc(12 * var(--u));
+  border: 1px solid var(--d-lav); border-radius: calc(12 * var(--u)); background: #fff;
+  font: 400 12px/1.5 var(--d-sans); color: var(--d-text); outline: none;
+}
+.dash .sched-notes::placeholder { color: #B9B1C2; }
+.dash .sched-count { text-align: right; font: 400 calc(9 * var(--u)) var(--d-sans); color: #7B688E; margin-top: 2px; }
+
+.dash .sched-actions { display: flex; justify-content: flex-end; align-items: center; gap: calc(12 * var(--u)); margin-top: calc(14 * var(--u)); }
+.dash .sched-btn { height: calc(30 * var(--u)); min-width: calc(96 * var(--u)); padding: 0 calc(18 * var(--u)); border-radius: calc(999 * var(--u)); font: 400 calc(11 * var(--u)) var(--d-sans); cursor: pointer; }
+.dash .sched-cancel { background: #fff; border: 1px solid var(--d-plum); color: var(--d-plum); }
+.dash .sched-save { background: #B995D2; border: 1px solid #B995D2; color: #fff; }
+.dash .sched-save:hover { filter: brightness(.95); }
+.dash .sched-save:disabled { opacity: .6; cursor: not-allowed; }
+
+.dash button { font-family: inherit; appearance: none; -webkit-appearance: none; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 800px) {
+  .dash { margin-left: 0; }
+  .dash .therapist-grid { grid-template-columns: 1fr; row-gap: calc(24 * var(--u)); }
+}
+@media (max-width: 640px) {
+  .dash .sched-form { padding: calc(22 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u)); }
+  .dash .sched-cols { grid-template-columns: 1fr; gap: calc(16 * var(--u)); }
+  .dash .sched-divider { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash .upcoming { transition: none; }
+  .dash dialog.sched-modal[open] { animation: none; }
+}
+</style>
+
+<div class="dash">
   <h1>Welcome Back, {{ user.name }}</h1>
   <p class="sub">Here's what's coming up today</p>
 
-  <div class="strip" id="strip" role="group" aria-label="Select a day">
-    {% for d in calendar_days %}
-      <button class="day {{ 'active' if d.active }}" data-date="{{ d.iso }}">{{ d.day }}<b>{{ d.date }}</b></button>
-    {% endfor %}
-  </div>
-
-  <a class="upcoming" href="/therapist/appointments">
+  <a class="upcoming" href="/therapist/appointments"{% if upcoming %} data-when="{{ upcoming.display_date }}, {{ upcoming.time }}" data-client="{{ upcoming.client }}"{% endif %}>
     <div>
-      <h2>Upcoming Meeting</h2>
+      <h2>Upcoming Appointment</h2>
       {% if upcoming %}
         <p>{{ upcoming.display_date }}, {{ upcoming.time }}</p>
         <p>with {{ upcoming.client }}</p>
       {% else %}
-        <p>No meetings scheduled.</p>
+        <p>No sessions scheduled.</p>
       {% endif %}
     </div>
-    <span class="arrow">→</span>
+    <span class="arrow" aria-hidden="true">→</span>
   </a>
 
-  <div class="section">CONTENTS</div>
-  <div class="cards four" style="margin-top:0">
-    <a class="card small-card peach" href="/therapist/appointments?tab=upcoming"><span class="icon"><img src="{{ url_for('static', filename='img/icons/sessions-D.png') }}" alt=""></span>Sessions</a>
-    <a class="card small-card pink" href="/therapist/clients"><span class="icon"><img src="{{ url_for('static', filename='img/icons/clients-D.png') }}" alt=""></span>Clients</a>
-    <a class="card small-card yellow" href="/therapist/appointments?schedule=1"><span class="icon"><img src="{{ url_for('static', filename='img/icons/schedule-D.png') }}" alt=""></span>Schedule</a>
-    <a class="card small-card lavender" href="/therapist/appointments?tab=history"><span class="icon"><img src="{{ url_for('static', filename='img/icons/session-history-D.png') }}" alt=""></span>Session History</a>
+  <div class="therapist-grid">
+    <!-- Monthly calendar (rendered by therapist.js) -->
+    <section class="panel" aria-label="Schedule">
+      <div class="cal-head">
+        <img class="cal-icon" src="{{ url_for('static', filename='img/icons/schedule.png') }}" alt="">
+        <h2>Schedule</h2>
+        <div class="cal-nav">
+          <button type="button" class="cal-arrow" id="calPrev" aria-label="Previous month">‹</button>
+          <span class="cal-month" id="calMonth" aria-live="polite"></span>
+          <button type="button" class="cal-arrow" id="calNext" aria-label="Next month">›</button>
+        </div>
+      </div>
+      <div class="cal-grid" id="calGrid" role="grid"></div>
+    </section>
+
+    <!-- Selected day's agenda (rendered by therapist.js) -->
+    <section class="panel today-panel" aria-label="Day schedule">
+      <div class="today-head">
+        <h2 id="todayTitle">Today's Schedule</h2>
+        <button type="button" class="edit-btn" id="editScheduleBtn" aria-label="Edit schedule" aria-haspopup="dialog" title="Edit schedule">
+          <img src="{{ url_for('static', filename='img/icons/edit.png') }}" alt="">
+        </button>
+      </div>
+      <div class="today-date" id="todayDate"></div>
+      <div id="todaySlots"
+         data-icon-appt="{{ url_for('static', filename='img/icons/appointments.png') }}"
+         data-icon-block="{{ url_for('static', filename='img/icons/not-available.png') }}"></div>
+    </section>
   </div>
 
-  <section class="notes" aria-label="Notifications">
-    <header>Notification <a href="#">See all</a></header>
+  <section class="panel notes" aria-label="Appointments list">
+    <header><span>Appointments List</span> <a href="/therapist/appointments">See all</a></header>
     {% for n in notifications %}
-      <div class="note">
-        <span>{{ n.id }}<small>{{ n.duration }}</small></span>
-        <span class="badge {{ 'Progress' if n.status == 'In Progress' else n.status }}">{{ n.status }}</span>
+      {% set status_class = n.status | lower | replace(' ', '-') %}
+      <div class="note" data-appt data-when="{{ n.duration }}" data-status="{{ n.status }}" data-client="{{ n.id }}">
+        <div class="note-user">
+          <span class="note-avatar c{{ (loop.index0 % 3) + 1 }}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="note-name">{{ n.id }}<small>{{ n.duration }}</small></span>
+        </div>
+        <span class="status-chip {{ status_class }}">{{ n.status }}</span>
       </div>
     {% else %}
-      <p style="font-size:12px;color:var(--muted)">No new notifications.</p>
+      <p class="notes-empty">No appointments yet.</p>
     {% endfor %}
   </section>
+
+  <!-- Edit schedule pop-up: opened ONLY by the pencil button (therapist.js) -->
+  <dialog class="sched-modal" id="schedModal" aria-labelledby="schedTitle">
+    <form class="sched-form" id="schedForm" method="dialog" data-save-url="{{ schedule_save_url | default('') }}" novalidate>
+      <div class="sched-top">
+        <div>
+          <h2 id="schedTitle">Edit Today's Schedule</h2>
+          <p>Update your schedule for today, {{ user.name }}</p>
+        </div>
+        <button type="button" class="sched-x" id="schedClose" aria-label="Close">&times;</button>
+      </div>
+      <hr class="sched-rule">
+
+      <div class="sched-cols">
+        <div>
+          <div class="sched-block">
+            <label class="sched-label" for="schedDate"><img src="{{ url_for('static', filename='img/icons/My_Schedule.png') }}" alt="">Date</label>
+            <input class="sched-date" type="date" id="schedDate" required>
+          </div>
+
+          <div class="sched-block">
+            <h3 class="sched-label"><img src="{{ url_for('static', filename='img/icons/time.png') }}" alt="">Time</h3>
+            <ul class="sched-times" id="schedTimes"
+                data-icon-dot="{{ url_for('static', filename='img/icons/notif.png') }}"
+                data-icon-del="{{ url_for('static', filename='img/icons/delete.png') }}"></ul>
+            <div class="sched-add">
+              <input class="sched-input" type="time" id="addStart" aria-label="Start time">
+              <input class="sched-input" type="time" id="addEnd" aria-label="End time">
+              <select class="sched-input wide" id="addType" aria-label="Type">
+                <option value="block">Not Available</option>
+                <option value="appointment">Appointment</option>
+              </select>
+              <input class="sched-input wide" type="text" id="addLabel" maxlength="40" placeholder="Note (e.g. Lunch Break)" aria-label="Label">
+              <button type="button" class="sched-add-btn" id="addTime">+ Add time</button>
+            </div>
+            <p class="sched-error" id="schedError" role="alert"></p>
+          </div>
+        </div>
+
+        <div class="sched-divider" aria-hidden="true"></div>
+
+        <div>
+          <label class="sched-label" for="schedNotes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>
+            Notes (Optional)
+          </label>
+          <textarea class="sched-notes" id="schedNotes" maxlength="500" placeholder="Add notes to your schedule..."></textarea>
+          <div class="sched-count"><span id="schedCount">0</span>/500</div>
+        </div>
+      </div>
+
+      <div class="sched-actions">
+        <button type="button" class="sched-btn sched-cancel" id="schedCancel">Cancel</button>
+        <button type="submit" class="sched-btn sched-save" id="schedSave">Save Changes</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+
+{# Optional data for the calendar. Shape:
+   { "2026-12-03": {"appointments": 2, "blocks": [{"label": "Not Available", "time": "10:00 - 11:00 AM (Lunch Break)"}], "notes": ""},
+     "2026-12-25": {"blocked": true} }                                                                                 #}
+<script type="application/json" id="scheduleData">{{ (schedule_by_date | default({})) | tojson }}</script>
 {% endblock %}
 
 {% block js %}

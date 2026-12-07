@@ -6,7 +6,7 @@
   <title>Solace</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/starter.css') }}">
 </head>
 <body>
@@ -23,11 +23,34 @@
 
   <main>
     <h1>Perhaps healing is learning to<br class="desktop-br"> glow again, little by little</h1>
+    <div class="divider" aria-hidden="true">
+      <span></span>
+      <img src="{{ url_for('static', filename='img/icons/sun.png') }}" alt="Sun">
+      <span></span>
+    </div>
     <p class="lead">Welcome to Solace — a safe space to be heard, understood, and supported. Connect anonymously with professionals or others who are willing to listen. You don’t have to face everything alone.</p>
     <div class="actions">
-      <a class="btn btn-primary" href="/login">Start your Journey</a>
-      <a class="btn btn-ghost" href="#about">Read More <span aria-hidden="true">↗</span></a>
+      <a class="btn btn-primary" href="/login">Start your Journey <span aria-hidden="true">↗</span></a>
     </div>
   </main>
+
+  <footer>
+    <section id="services" class="services" aria-labelledby="services-title">
+      <h2 id="services-title">Services</h2>
+      <ul>
+        <li><h3>Anonymous Peer Support</h3><p>Connect with other students</p></li>
+        <li><h3>Therapist Consultation</h3><p>Book sessions with licensed therapists</p></li>
+        <li><h3>Wellness Resources</h3><p>Access self-care guides and mental wellness materials</p></li>
+      </ul>
+    </section>
+    <section id="contact" class="contacts" aria-labelledby="contacts-title">
+      <h2 id="contacts-title">Contacts</h2>
+      <ul>
+        <li><img src="{{ url_for('static', filename='img/icons/email.png') }}" alt="Email"><a href="mailto:solace@gmail.com">solace@gmail.com</a></li>
+        <li><img src="{{ url_for('static', filename='img/icons/phone.png') }}" alt="Phone"><a href="tel:+63832670849">+63 832 670 8439</a></li>
+        <li><img src="{{ url_for('static', filename='img/icons/location.png') }}" alt="Location"><span>Ateneo de Naga University, Naga City</span></li>
+      </ul>
+    </section>
+  </footer>
 </body>
 </html>

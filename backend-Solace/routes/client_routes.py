@@ -166,6 +166,8 @@ def listed_therapists():
             "session_fee": float(p.session_fee) if p.session_fee is not None else None,
             "is_online": p.user.is_online,
             "status_label": "Online" if p.user.is_online else "Offline",
+            "allowed_session_types": allowed_session_types_for(p),
+            "has_office": therapist_has_office(p),
         }
         for p in profiles
     ]

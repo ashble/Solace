@@ -37,7 +37,6 @@
     <select class="filter-select" id="statusFilter">
       <option value="all">All Statuses</option>
       <option value="Active">Active</option>
-      <option value="Pending">Pending</option>
       <option value="Flagged">Flagged</option>
       <option value="Suspended">Suspended</option>
     </select>
@@ -57,7 +56,7 @@
       </thead>
       <tbody id="userTableBody">
         {% for u in users %}
-        {% set s_cls = 'status-active' if u.status == 'Active' else ('badge-pending' if u.status == 'Pending' else 'badge-urgent') %}
+        {% set s_cls = 'status-active' if u.status == 'Active' else 'badge-urgent' %}
         {% set v_cls = 'badge-resolved' if u.verif == 'Verified' else ('badge-pending' if u.verif == 'Pending' else 'badge-urgent') %}
         <tr data-user-id="{{ u.id }}" data-role="{{ u.role }}" data-status="{{ u.status }}" data-email="{{ u.email }}" data-joined="{{ u.joined }}" data-verif="{{ u.verif }}">
           <td>{{ u.name }}</td>
@@ -103,7 +102,6 @@
         <label for="mAccSelect">Status:</label>
         <select class="fw-status-select" id="mAccSelect">
           <option value="Active">Active</option>
-          <option value="Pending">Pending</option>
           <option value="Flagged">Flagged</option>
           <option value="Suspended">Suspended</option>
         </select>
@@ -193,7 +191,7 @@ async function saveStatus(ns) {
     if (!res.ok) throw new Error(data.error || 'Could not update user status.');
     activeRow.dataset.status = data.status;
     activeRow.dataset.verif = selVerif;
-    const sCls = data.status === 'Active' ? 'status-active' : data.status === 'Pending' ? 'badge-pending' : 'badge-urgent';
+    const sCls = data.status === 'Active' ? 'status-active' : 'badge-urgent';
     activeRow.cells[3].innerHTML = `<span class="badge ${sCls}">${data.status}</span>`;
     const vCls = selVerif === 'Verified' ? 'badge-resolved' : 'badge-pending';
     activeRow.cells[4].innerHTML = `<span class="badge ${vCls}">${selVerif}</span>`;

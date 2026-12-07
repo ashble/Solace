@@ -40,7 +40,7 @@ Clears the current session.
 
 ### `GET /api/therapists` — Public
 Returns listed, active therapists sorted by online presence and name.
-- **Response `200`:** `{"therapists": [{"id", "name", "email", "title", "bio", "specialties", "languages", "location", "session_fee", "is_online", "status_label"}]}`
+- **Response `200`:** `{"therapists": [{"id", "name", "email", "title", "bio", "specialties", "languages", "location", "session_fee", "is_online", "status_label", "allowed_session_types", "has_office"}]}`
 
 ### `GET /api/therapists/me/availability` — Therapist session required
 Returns the authenticated therapist's recurring weekly schedule (`Asia/Manila`, `weekday` `0` = Monday through `6` = Sunday).
@@ -71,8 +71,8 @@ Replaces the authenticated therapist's specifically blocked calendar dates.
 - **Errors:** `400` (invalid date format), `401`/`403` (unauthenticated/non-therapist/missing CSRF), `409` (appointment conflict).
 
 ### `GET /api/therapists/{therapist_id}/availability?date=YYYY-MM-DD&duration_minutes=50` — Public
-Returns ISO 8601 `Asia/Manila` start times every 30 minutes that fit the therapist's configured windows for that weekday, are not in `therapist_unavailable_dates`, are in the future, and do not overlap `Pending` or `Confirmed` bookings.
-- **Response `200`:** `{"date": "2026-12-07", "timezone": "Asia/Manila", "availability_configured": true, "is_blocked_date": false, "duration_minutes": 50, "slots": ["2026-12-07T09:00:00+08:00"]}`
+Returns ISO 8601 `Asia/Manila` start times every 15 minutes (`slots`), plus published `windows` and `occupied` intervals (clipped to the requested date in `Asia/Manila` from `Pending` and `Confirmed` appointments) so clients can select 15-minute `From` and `To` ranges without overlapping existing bookings.
+- **Response `200`:** `{"date": "2026-12-07", "timezone": "Asia/Manila", "availability_configured": true, "is_blocked_date": false, "duration_minutes": 50, "windows": [{"start_time": "09:00", "end_time": "17:00"}], "occupied": [{"start_time": "09:00", "end_time": "10:00"}], "slots": ["2026-12-07T10:00:00+08:00"]}`
 - **Errors:** `400` (invalid date/duration), `404` (therapist unavailable).
 
 ### `GET /api/therapists/{therapist_id}/availability/calendar?month=YYYY-MM` — Public (or owning therapist)
@@ -94,10 +94,10 @@ Returns `booked_times` (formatted time strings) for non-cancelled, non-declined 
 
 ### `POST /api/bookings` — Client session and CSRF required
 Creates a `Pending` appointment and creates or upgrades the therapist-client `Conversation` to `"session"`.
-- **Request:** `{"therapist_id": 12, "scheduled_at": "2026-12-07T09:30:00", "duration_minutes": 50, "session_type": "Video Call", "notes": "..."}`
-- **Validation:** `scheduled_at` must be future (naive timestamps treated as `Asia/Manila`), `duration_minutes` `15..240`, `session_type` normalized to `Chat`, `Video Call`, or `In-Person` (`In-Person` requires an office location), must fit within the therapist's `TherapistAvailability` window, and must not overlap any `Pending` or `Confirmed` appointment for either participant.
+- **Request:** `{"therapist_id": 12, "scheduled_at": "2026-12-07T09:30:00+08:00", "duration_minutes": 60, "session_type": "Video Call", "notes": "..."}`
+- **Validation:** `scheduled_at` must be future (naive timestamps treated as `Asia/Manila`), `duration_minutes` `15..240`, `session_type` normalized to `Chat`, `Video Call`, or `In-Person` (`In-Person` requires an office location), must fit within the therapist's `TherapistAvailability` window, must not fall on a `TherapistUnavailableDate`, and must not overlap any `Pending` or `Confirmed` appointment for either participant. Uses SQLite `BEGIN IMMEDIATE` to serialize concurrent booking requests.
 - **Response `201`:** `{"booking": {...}}`
-- **Errors:** `400` (validation), `404` (therapist unavailable), `409` (no availability / outside window / overlapping appointment).
+- **Errors:** `400` (validation), `404` (therapist unavailable), `409` (`"This time is no longer available. Please select another time."` for no availability, blocked date, outside window, or overlapping appointment).
 
 ### `PATCH /api/bookings/{booking_id}/status` — Client or therapist session and CSRF required
 Validates participant ownership and state transitions server-side:
@@ -141,11 +141,13 @@ Renders `video-session.html` with an embedded Jitsi Meet room when the appointme
 
 ## Profiles, Daily Reflections, Reports, and Admin
 
-- **`PUT /api/profile/{role}`** (`@csrf_required`, matching active role): Updates account profile JSON.
+- **`PUT /api/profile/{role}`** (`@csrf_required`, matching active role): Updates account profile JSON and account `email` (validated for format and uniqueness across `users`, returning `400` on invalid/empty email and `409` on duplicate email).
+  - **Admin restriction:** Modifying `department` is rejected with `403` and ignored.
+  - **Verified therapist restrictions:** Modifying approved qualifications (`education`, `certifications`, `license`) is rejected with `403`. Service modality (`session_format`) is validated against `{"Chat and Video", "Video only", "Chat only"}` (`400` otherwise).
 - **`POST /api/daily-reflection`** (`@csrf_required`, `@login_required`): Saves/updates today's reflection (`{"answer", "local_date"}`).
 - **`POST /api/reports`** (`@csrf_required`, multipart): Submits an anonymous or identified safety report with optional file attachments (`png`, `jpg`, `jpeg`, `webp`, `pdf`, max 25 MB request).
 - **Admin routes** (`@role_required("admin")`, `@csrf_required` on mutations):
-  - `PATCH /admin/users/{user_id}/status`
+  - `PATCH /admin/users/{user_id}/status` (allowed statuses: `active`, `flagged`, `suspended`; `pending` is rejected with `400`)
   - `PATCH /admin/reports/{report_id}/status`
   - `GET /admin/reports/{report_id}/attachments/{attachment_id}`
   - `POST /admin/therapist/verify/{verification_id}`

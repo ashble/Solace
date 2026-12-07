@@ -2,6 +2,122 @@
 {% block title %}Client Dashboard{% endblock %}
 
 {% block content %}
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+/* ==========================================================
+   SOLACE – Client dashboard, laid out like the Figma frame.
+   Figma frame = calc(1440 * var(--u)) wide; every size below is a Figma pixel and
+   scales with the window, so the page stretches the way the design does.
+   ========================================================== */
+.dash {
+  --u: clamp(0.8px, calc(100vw / 1440), 1.6px);
+  /* colour palette (defined here so this page never depends on styles.css for them) */
+  --d-plum: #5A4763;
+  --d-text: #3B2F45;
+  --d-muted: #A793BD;
+  --d-lav: #D7BCE8;
+  --d-lav-soft: #EDE1F7;
+  --d-pink: #EBC9DD;
+  --d-yellow: #F7E8B2;
+  --d-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --d-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  font-family: var(--d-sans);
+  color: var(--d-text);
+}
+.dash *, .dash *::before, .dash *::after { box-sizing: border-box; }
+.dash h1, .dash h2, .dash h3 { text-transform: none; letter-spacing: normal; margin: 0; }
+.main-content:has(.dash) { max-width: none; }   /* base layout caps it at calc(1200 * var(--u)) */
+
+/* ---------- Heading ---------- */
+.dash h1 { font: 400 calc(40 * var(--u))/calc(48 * var(--u)) var(--d-serif); color: var(--d-plum); margin: 0 0 0 calc(6 * var(--u)); }
+.dash .sub { font: 400 calc(14 * var(--u))/calc(20 * var(--u)) var(--d-sans); color: var(--d-muted); margin: calc(6 * var(--u)) 0 calc(28 * var(--u)) calc(17 * var(--u)); }
+
+/* ---------- Upcoming appointment (full width, 126 tall) ---------- */
+.dash .upcoming {
+  display: flex; align-items: center; justify-content: space-between; gap: calc(20 * var(--u));
+  width: 100%; min-height: calc(126 * var(--u));
+  padding: calc(20 * var(--u)) calc(80 * var(--u)) calc(26 * var(--u)) calc(34 * var(--u));
+  margin-bottom: calc(42 * var(--u));
+  background: #fff; border: 1px solid #BBAFC6; border-radius: calc(24 * var(--u));
+  box-shadow: 0 4px 6px rgba(74, 53, 96, .16);
+  color: inherit; text-decoration: none;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.dash .upcoming:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(74, 53, 96, .2); }
+.dash .upcoming h2 { font: 400 calc(22 * var(--u))/calc(28 * var(--u)) var(--d-serif); color: var(--d-plum); margin: 0 0 calc(12 * var(--u)); }
+.dash .upcoming p { font: 400 calc(15 * var(--u))/calc(20 * var(--u)) var(--d-sans); color: var(--d-text); margin: 0; }
+.dash .upcoming p + p { font-size: calc(13 * var(--u)); color: var(--d-muted); }
+.dash .upcoming .arrow { font-size: calc(44 * var(--u)); line-height: 1; color: var(--d-lav); padding: 0; }
+
+/* ---------- Two big cards (444 | 101 gap | 445, 200 tall) ---------- */
+.dash .cards.two {
+  display: grid; grid-template-columns: minmax(0, 444fr) minmax(0, 445fr);
+  column-gap: calc(101 * var(--u));
+  width: 96.6%; margin-bottom: calc(44 * var(--u));
+}
+.dash .card.dash-lavender {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; min-height: calc(200 * var(--u)); padding: 0 calc(18 * var(--u));
+  background: var(--d-lav); border: 0; border-radius: calc(28 * var(--u));
+  box-shadow: 0 4px 6px rgba(74, 53, 96, .2);
+  color: var(--d-plum); text-decoration: none;
+  transition: transform .15s ease;
+}
+.dash .card.dash-lavender:hover { transform: translateY(-2px); }
+.dash .card .icon { display: block; }
+.dash .card .icon img { width: calc(72 * var(--u)); height: calc(72 * var(--u)); display: block; margin: 0 auto; }
+.dash .card h3 { font: 400 calc(32 * var(--u))/calc(40 * var(--u)) var(--d-serif); color: var(--d-plum); margin: 0; }
+.dash .card small { font: 400 calc(14 * var(--u))/calc(20 * var(--u)) var(--d-sans); color: #7B688E; margin-top: calc(4 * var(--u)); }
+
+/* ---------- Daily reminder (116 tall) & daily question (173 tall) ---------- */
+.dash .daily-reminder, .dash .daily-question {
+  width: 97.8%; border-radius: calc(24 * var(--u));
+  box-shadow: 0 4px 6px rgba(74, 53, 96, .14);
+}
+.dash .daily-reminder { background: var(--d-pink); border: 0; padding: calc(24 * var(--u)) calc(36 * var(--u)) calc(32 * var(--u)); margin-bottom: calc(30 * var(--u)); }
+.dash .daily-question { background: #F7F6F8; border: 1px solid #E4E1E8; padding: calc(26 * var(--u)) calc(61 * var(--u)) calc(32 * var(--u)) calc(36 * var(--u)); margin-bottom: calc(40 * var(--u)); }
+
+.dash .daily-head { display: flex; align-items: center; gap: calc(4 * var(--u)); height: calc(28 * var(--u)); margin: 0; font: 400 calc(20 * var(--u))/calc(28 * var(--u)) var(--d-serif); color: var(--d-plum); }
+.dash .daily-icon { width: calc(28 * var(--u)); height: calc(28 * var(--u)); flex: none; display: block; }
+.dash .daily-reminder p { font: 400 calc(13 * var(--u))/calc(20 * var(--u)) var(--d-sans); color: var(--d-text); margin: calc(12 * var(--u)) 0 0 calc(38 * var(--u)); }
+
+.dash .daily-question-prompt { font: 400 calc(13 * var(--u))/calc(20 * var(--u)) var(--d-sans); color: var(--d-plum); margin: calc(12 * var(--u)) 0 calc(9 * var(--u)) calc(38 * var(--u)); }
+.dash .daily-question-form { display: flex; align-items: center; gap: calc(15 * var(--u)); margin-left: calc(29 * var(--u)); }
+.dash .daily-question-input {
+  flex: 1; min-width: 0; height: calc(46 * var(--u)); padding: 0 calc(16 * var(--u));
+  border: 1px solid #D5D0DB; border-radius: calc(12 * var(--u)); background: #fff;
+  box-shadow: inset 0 1px 3px rgba(74, 53, 96, .2);
+  font: 400 13px var(--d-sans); color: var(--d-text); outline: none;
+}
+.dash .daily-question-input::placeholder { color: #B9B1C2; }
+.dash .daily-question-input:focus { border-color: var(--d-lav); box-shadow: 0 0 0 3px rgba(215, 188, 232, .45); }
+.dash .daily-question-submit {
+  width: calc(152 * var(--u)); min-width: 0; height: calc(46 * var(--u)); border: 0; border-radius: calc(12 * var(--u));
+  background: #E8C9DE; color: var(--d-plum);
+  font: 400 calc(14 * var(--u)) var(--d-sans);
+  box-shadow: 0 3px 6px rgba(74, 53, 96, .18); cursor: pointer;
+}
+.dash .daily-question-submit:hover { filter: brightness(.96); }
+.dash .daily-question-submit:disabled { opacity: .6; cursor: not-allowed; }
+.dash .daily-question-status { min-height: 0; margin: calc(8 * var(--u)) 0 0 calc(29 * var(--u)); font: 400 calc(12 * var(--u)) var(--d-sans); color: #4D7D55; }
+.dash .daily-question-status:empty { display: none; }
+.dash .daily-question-status.is-error { color: #A13D3D; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 800px) {
+  .dash .cards.two { grid-template-columns: 1fr; row-gap: calc(20 * var(--u)); width: 100%; }
+  .dash .daily-reminder, .dash .daily-question { width: 100%; }
+  .dash .daily-question { padding-right: calc(20 * var(--u)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash .upcoming, .dash .card.dash-lavender { transition: none; }
+}
+</style>
+
+<div class="dash">
   <h1>Welcome Home, {{ user.name }}</h1>
   <p class="sub">Perhaps healing is learning to glow again, little by little.</p>
 
@@ -15,7 +131,7 @@
         <p>No upcoming appointments. Book one to get started.</p>
       {% endif %}
     </div>
-    <span class="arrow">→</span>
+    <span class="arrow" aria-hidden="true">→</span>
   </a>
 
   <div class="cards two">
@@ -33,10 +149,7 @@
 
   <section class="daily-reminder" aria-label="Daily Reminder">
     <div class="daily-head">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+      <img class="daily-icon" src="{{ url_for('static', filename='img/icons/reminder.png') }}" alt="">
       <span>Daily Reminder</span>
     </div>
     <p id="dailyReminderText">{{ daily_reminder }}</p>
@@ -44,11 +157,7 @@
 
   <section class="daily-question" aria-label="Daily Question">
     <div class="daily-head">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-        <path d="M9.75 9a2.25 2.25 0 0 1 4.35.75c0 1.5-2.1 2-2.1 3"/>
-        <circle cx="12" cy="14.5" r=".5" fill="currentColor"/>
-      </svg>
+      <img class="daily-icon" src="{{ url_for('static', filename='img/icons/question.png') }}" alt="">
       <span>Daily Question</span>
     </div>
     <p class="daily-question-prompt" id="dailyQuestionPrompt">{{ daily_question }}</p>
@@ -67,6 +176,7 @@
     </form>
     <p class="daily-question-status" id="dailyQuestionStatus" aria-live="polite"></p>
   </section>
+</div>
 {% endblock %}
 
 {% block js %}

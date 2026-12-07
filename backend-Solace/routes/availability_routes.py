@@ -36,7 +36,7 @@ def _therapist_is_public(therapist_id):
 
 @availability_bp.get("/therapists/<int:therapist_id>/availability")
 def public_slots(therapist_id):
-    """Return 30-minute-start slots that fit windows and avoid existing bookings."""
+    """Return 15-minute-start slots, published windows, and occupied intervals for a date."""
     if not _therapist_is_public(therapist_id):
         return jsonify(error="Therapist is unavailable."), 404
     try:
@@ -53,30 +53,46 @@ def public_slots(therapist_id):
     configured = TherapistAvailability.query.filter_by(therapist_id=therapist_id).first() is not None
     if not configured:
         return jsonify(date=selected_date.isoformat(), timezone="Asia/Manila",
-                       availability_configured=False, is_blocked_date=False, duration_minutes=duration, slots=[])
+                       availability_configured=False, is_blocked_date=False, duration_minutes=duration,
+                       windows=[], occupied=[], slots=[])
 
     is_blocked = TherapistUnavailableDate.query.filter_by(
         therapist_id=therapist_id, unavailable_date=selected_date.isoformat()
     ).first() is not None
     if is_blocked:
         return jsonify(date=selected_date.isoformat(), timezone="Asia/Manila",
-                       availability_configured=True, is_blocked_date=True, duration_minutes=duration, slots=[])
+                       availability_configured=True, is_blocked_date=True, duration_minutes=duration,
+                       windows=[], occupied=[], slots=[])
 
     bookings = Appointment.query.filter(
         Appointment.therapist_id == therapist_id,
         db.func.lower(Appointment.status).in_(["pending", "confirmed"]),
     ).all()
     occupied = []
+    occupied_payload = []
+    day_start_local = datetime.combine(selected_date, datetime.min.time(), tzinfo=MANILA_TIME)
+    day_end_local = day_start_local + timedelta(days=1)
     for booking in bookings:
         try:
             start = _appointment_start(booking)
         except (TypeError, ValueError):
             continue
-        if start.astimezone(MANILA_TIME).date() == selected_date or (start + timedelta(minutes=booking.duration_minutes or 50)).astimezone(MANILA_TIME).date() == selected_date:
-            occupied.append((start, start + timedelta(minutes=booking.duration_minutes or 50)))
+        end = start + timedelta(minutes=booking.duration_minutes or 50)
+        start_local = start.astimezone(MANILA_TIME)
+        end_local = end.astimezone(MANILA_TIME)
+        if end_local > day_start_local and start_local < day_end_local:
+            occupied.append((start, end))
+            clipped_start = max(start_local, day_start_local)
+            clipped_end = min(end_local, day_end_local)
+            end_hhmm = "24:00" if clipped_end == day_end_local else clipped_end.strftime("%H:%M")
+            occupied_payload.append({
+                "start_time": clipped_start.strftime("%H:%M"),
+                "end_time": end_hhmm,
+            })
 
     now = datetime.now(UTC)
     slots = []
+    windows_payload = [{"start_time": w.start_time, "end_time": w.end_time} for w in windows]
     for window in windows:
         start_clock = _parse_clock(window.start_time)
         end_clock = _parse_clock(window.end_time)
@@ -87,10 +103,12 @@ def public_slots(therapist_id):
             end_utc = start_utc + timedelta(minutes=duration)
             if start_utc > now and not any(start_utc < busy_end and end_utc > busy_start for busy_start, busy_end in occupied):
                 slots.append(cursor.isoformat())
-            cursor += timedelta(minutes=30)
+            cursor += timedelta(minutes=15)
     slots.sort()
+    occupied_payload.sort(key=lambda item: item["start_time"])
     return jsonify(date=selected_date.isoformat(), timezone="Asia/Manila",
-                   availability_configured=True, is_blocked_date=False, duration_minutes=duration, slots=slots)
+                   availability_configured=True, is_blocked_date=False, duration_minutes=duration,
+                   windows=windows_payload, occupied=occupied_payload, slots=slots)
 
 
 @availability_bp.get("/therapists/<int:therapist_id>/availability/calendar")

@@ -69,13 +69,18 @@
     </div>
 
     <div class="form-field">
+      <label for="profileEmail">Account Email</label>
+      <input id="profileEmail" type="email" name="email" value="{{ profile.email }}" required>
+    </div>
+
+    <div class="form-field">
       <label for="profileTitle">Administrator Title</label>
       <input id="profileTitle" type="text" name="title" value="{{ profile.title }}">
     </div>
 
     <div class="form-field">
-      <label for="profileDept">Department</label>
-      <input id="profileDept" type="text" name="department" value="{{ profile.department }}">
+      <label for="profileDept">Department (Read-Only)</label>
+      <input id="profileDept" type="text" value="{{ profile.department }}" readonly disabled>
     </div>
 
     <div class="form-field">
